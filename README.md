@@ -1,6 +1,8 @@
 # CineGraph
 
 [![CI](https://github.com/fine-ill-build-it/cinegraph/actions/workflows/ci.yml/badge.svg)](https://github.com/fine-ill-build-it/cinegraph/actions/workflows/ci.yml)
+[![Release](https://github.com/fine-ill-build-it/cinegraph/actions/workflows/release.yml/badge.svg)](https://github.com/fine-ill-build-it/cinegraph/actions/workflows/release.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/fine-ill-build-it/cinegraph)](https://github.com/fine-ill-build-it/cinegraph/releases/latest)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18254/badge)](https://www.bestpractices.dev/projects/18254)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/fine-ill-build-it/cinegraph/badge)](https://scorecard.dev/viewer/?uri=github.com/fine-ill-build-it/cinegraph)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)

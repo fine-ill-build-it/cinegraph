@@ -1,6 +1,6 @@
 [package]
 name = "cinegraph"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 description = "Self-hosted movie discovery, multi-source ratings, critic calibration, and library intelligence for Radarr, Scryer, Jellyfin, Plex, and Emby."
 repository = "https://github.com/fine-ill-build-it/cinegraph"

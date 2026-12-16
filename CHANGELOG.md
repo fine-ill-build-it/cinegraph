@@ -2,6 +2,12 @@
 
 All notable changes to CineGraph are documented in this file.
 
+## [0.1.2] - 2026-12-16
+
+### Changed
+- Eliminated anonymous Docker Hub pull rate-limits in CI & Release workflows (`taiki-e/install-action` for `cargo-deny`, plus `mirror.gcr.io` for Buildx, QEMU `binfmt`, and Docker Hub base image pulls).
+- Added Release workflow status and latest GitHub Release version badges to `README.md`.
+
 ## [0.1.1] - 2026-12-16
 
 ### Changed
