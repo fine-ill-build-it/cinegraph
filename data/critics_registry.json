@@ -1,0 +1,306 @@
+[
+  {
+    "critic_id": "davidehrlich",
+    "name": "David Ehrlich",
+    "publication": "IndieWire",
+    "feed_url": "https://letterboxd.com/davidehrlich/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "bilge",
+    "name": "Bilge Ebiri",
+    "publication": "Vulture / New York Magazine",
+    "feed_url": "https://letterboxd.com/bilge/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "siddhantadlakha",
+    "name": "Siddhant Adlakha",
+    "publication": "IGN / IndieWire",
+    "feed_url": "https://letterboxd.com/siddhantadlakha/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "colonelmortimer",
+    "name": "Matt Lynch",
+    "publication": "In Review Online",
+    "feed_url": "https://letterboxd.com/colonelmortimer/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "thejoshl",
+    "name": "Josh Lewis",
+    "publication": "Sleazoids",
+    "feed_url": "https://letterboxd.com/thejoshl/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "davidlsims",
+    "name": "David Sims",
+    "publication": "The Atlantic / Blank Check",
+    "feed_url": "https://letterboxd.com/davidlsims/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "markkermode",
+    "name": "Mark Kermode",
+    "publication": "BBC / The Observer",
+    "feed_url": "https://letterboxd.com/markkermode/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "glennkenny",
+    "name": "Glenn Kenny",
+    "publication": "RogerEbert.com / NYT",
+    "feed_url": "https://letterboxd.com/glennkenny/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "scotttobias",
+    "name": "Scott Tobias",
+    "publication": "The Reveal / The Guardian",
+    "feed_url": "https://letterboxd.com/scotttobias/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "mattsinger",
+    "name": "Matt Singer",
+    "publication": "ScreenCrush",
+    "feed_url": "https://letterboxd.com/mattsinger/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "mattgoldberg",
+    "name": "Matt Goldberg",
+    "publication": "Collider",
+    "feed_url": "https://letterboxd.com/mattgoldberg/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "mikeryan",
+    "name": "Mike Ryan",
+    "publication": "Uproxx / Film Threat",
+    "feed_url": "https://letterboxd.com/mikeryan/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "robbiecollin",
+    "name": "Robbie Collin",
+    "publication": "The Daily Telegraph",
+    "feed_url": "https://letterboxd.com/robbiecollin/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "justinchang",
+    "name": "Justin Chang",
+    "publication": "The New Yorker",
+    "feed_url": "https://letterboxd.com/justinchang/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "davidfear",
+    "name": "David Fear",
+    "publication": "Rolling Stone",
+    "feed_url": "https://letterboxd.com/davidfear/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "barry_hertz",
+    "name": "Barry Hertz",
+    "publication": "The Globe and Mail",
+    "feed_url": "https://letterboxd.com/barry_hertz/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "darrenfranich",
+    "name": "Darren Franich",
+    "publication": "Entertainment Weekly",
+    "feed_url": "https://letterboxd.com/darrenfranich/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "mattprigge",
+    "name": "Matt Prigge",
+    "publication": "Uproxx / Metro",
+    "feed_url": "https://letterboxd.com/mattprigge/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "jordanhoffman",
+    "name": "Jordan Hoffman",
+    "publication": "Vanity Fair / The Guardian",
+    "feed_url": "https://letterboxd.com/jordanhoffman/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "nickallen",
+    "name": "Nick Allen",
+    "publication": "RogerEbert.com",
+    "feed_url": "https://letterboxd.com/nickallen/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "erickohn",
+    "name": "Eric Kohn",
+    "publication": "IndieWire",
+    "feed_url": "https://letterboxd.com/erickohn/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "ericfrancisco",
+    "name": "Eric Francisco",
+    "publication": "Esquire / Inverse",
+    "feed_url": "https://letterboxd.com/ericfrancisco/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "nextbestpicture",
+    "name": "Matt Neglia",
+    "publication": "Next Best Picture",
+    "feed_url": "https://letterboxd.com/nextbestpicture/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "franhoepfner",
+    "name": "Fran Hoepfner",
+    "publication": "Vulture / Bright Wall",
+    "feed_url": "https://letterboxd.com/franhoepfner/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "filmspotting",
+    "name": "Adam Kempenaar",
+    "publication": "Filmspotting",
+    "feed_url": "https://letterboxd.com/filmspotting/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "davechen",
+    "name": "David Chen",
+    "publication": "The Filmcast",
+    "feed_url": "https://letterboxd.com/davechen/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "demiadejuyigbe",
+    "name": "Demi Adejuyigbe",
+    "publication": "Letterboxd / Podcast",
+    "feed_url": "https://letterboxd.com/demiadejuyigbe/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "karsten",
+    "name": "Karsten Runquist",
+    "publication": "Letterboxd / YouTube",
+    "feed_url": "https://letterboxd.com/karsten/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "silentdawn",
+    "name": "SilentDawn",
+    "publication": "Letterboxd",
+    "feed_url": "https://letterboxd.com/silentdawn/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "thomasflight",
+    "name": "Thomas Flight",
+    "publication": "Video Essayist",
+    "feed_url": "https://letterboxd.com/thomasflight/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "schaffrillas",
+    "name": "James Phyrillas",
+    "publication": "Schaffrillas",
+    "feed_url": "https://letterboxd.com/schaffrillas/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "ihe",
+    "name": "Alex (IHE)",
+    "publication": "Sardonicast / YouTube",
+    "feed_url": "https://letterboxd.com/ihe/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "doubletoasted",
+    "name": "Korey Coleman",
+    "publication": "Double Toasted",
+    "feed_url": "https://letterboxd.com/doubletoasted/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "kylebuchanan",
+    "name": "Kyle Buchanan",
+    "publication": "The New York Times",
+    "feed_url": "https://letterboxd.com/kylebuchanan/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "angelicajade",
+    "name": "Angelica Jade Bastién",
+    "publication": "Vulture",
+    "feed_url": "https://letterboxd.com/angelicajade/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "emilyvdw",
+    "name": "Emily St. James",
+    "publication": "Vox",
+    "feed_url": "https://letterboxd.com/emilyvdw/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "dan_k",
+    "name": "Dan Kois",
+    "publication": "Slate",
+    "feed_url": "https://letterboxd.com/dan_k/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  },
+  {
+    "critic_id": "jay",
+    "name": "Jay Bauman",
+    "publication": "RedLetterMedia",
+    "feed_url": "https://letterboxd.com/jay/rss/",
+    "kind": "letterboxd",
+    "enabled": true
+  }
+]

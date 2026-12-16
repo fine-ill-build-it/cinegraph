@@ -1,0 +1,43 @@
+services:
+  cinegraph:
+    image: ghcr.io/fine-ill-build-it/cinegraph:latest
+    # Uncomment to build locally from source instead of pulling from GHCR:
+    # build: .
+    container_name: cinegraph
+    user: "10001:10001"
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/cinegraph", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    ports:
+      # Bound to loopback by default; place behind your reverse proxy with auth for remote access.
+      # Change host port (e.g. "127.0.0.1:7979:7878") if Radarr also uses 7878 on this host.
+      - "127.0.0.1:7878:7878"
+    environment:
+      CINEGRAPH_HOST: "0.0.0.0"
+      CINEGRAPH_PORT: "7878"
+      CINEGRAPH_DB_PATH: "/app/data/cinegraph.db"
+      CINEGRAPH_CONFIG: "/app/config/config.toml"
+      CINEGRAPH_CANONS_DIR: "/app/canons"
+      RUST_LOG: "cinegraph=info"
+    volumes:
+      # Named volumes inherit container UID/GID 10001:10001 automatically on Linux/macOS.
+      # To use host bind mounts instead, run `chown -R 10001:10001 ./data ./config` first.
+      - cinegraph_data:/app/data
+      - cinegraph_config:/app/config
+      # Optional drop-in custom JSON canon packs:
+      # - ./my-canons:/app/canons:ro
+
+volumes:
+  cinegraph_data:
+  cinegraph_config:

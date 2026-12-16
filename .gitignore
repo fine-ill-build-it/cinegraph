@@ -1,0 +1,36 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Runtime data & local secrets
+config.toml
+config/
+transfers.local.json
+*.toml.tmp*
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+data/*
+!data/critics_registry.json
+!data/transfers.json
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/*
+!frontend/dist/.gitkeep
+frontend/.vite/
+
+# Internal workspace docs, agent skills & audit logs (never committed)
+GEMINI.md
+ARCHITECTURE.md
+.agents/
+docs/audits/
+
+# OS & editors
+.DS_Store
+*.swp
+.idea/
+.vscode/

@@ -1,0 +1,385 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * CineGraph Design System
+ *
+ * Calm, cinema-first light & dark palettes inspired by Apple Human Interface Guidelines:
+ * - Layered surface elevation instead of heavy borders
+ * - Tabular numerals in sans-serif instead of monospace sprawl
+ * - Custom precision range sliders and segmented controls
+ * - Verified WCAG AA+ contrast in both Light and Dark themes
+ */
+:root {
+  color-scheme: light;
+  --cg-canvas: #f5f5f7;
+  --cg-surface: #ffffff;
+  --cg-surface-subtle: #efeff2;
+  --cg-header: rgba(245, 245, 247, 0.82);
+  --cg-hairline: rgba(15, 23, 42, 0.08);
+  --cg-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -8px rgba(15, 23, 42, 0.06);
+  --cg-modal-shadow: 0 24px 64px -12px rgba(15, 23, 42, 0.22);
+  --cg-focus: #b45309;
+  --cg-slider-track: #d4d4d8;
+  --cg-slider-thumb: #ffffff;
+  --cg-slider-thumb-border: rgba(15, 23, 42, 0.18);
+
+  /* Adaptive Tailwind v4 Light Palette */
+  --color-zinc-950: #f2f2f5;
+  --color-zinc-900: #ffffff;
+  --color-zinc-800: #e5e5ea;
+  --color-zinc-700: #d1d1d6;
+  --color-zinc-600: #8e8e93;
+  --color-zinc-500: #636366;
+  --color-zinc-400: #48484a;
+  --color-zinc-300: #3a3a3c;
+  --color-zinc-200: #1f1f22;
+  --color-zinc-100: #111113;
+
+  --color-amber-500: #b45309;
+  --color-amber-400: #92400e;
+  --color-amber-300: #92400e;
+  --color-amber-200: #78350f;
+  --color-amber-100: #78350f;
+  --color-amber-950: #fef3c7;
+
+  --color-emerald-500: #059669;
+  --color-emerald-400: #047857;
+  --color-emerald-300: #047857;
+  --color-emerald-200: #065f46;
+  --color-emerald-800: #059669;
+  --color-emerald-950: #d1fae5;
+
+  --color-rose-500: #be123c;
+  --color-rose-400: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-200: #9f1239;
+  --color-rose-100: #881337;
+
+  --color-violet-700: #5b21b6;
+  --color-violet-600: #6d28d9;
+  --color-violet-500: #7c3aed;
+  --color-violet-300: #6d28d9;
+  --color-violet-200: #5b21b6;
+
+  --color-purple-500: #7e22ce;
+  --color-purple-400: #6b21a8;
+  --color-purple-300: #6b21a8;
+  --color-purple-200: #581c87;
+
+  --color-slate-600: #475569;
+  --color-slate-400: #475569;
+  --color-slate-300: #334155;
+  --color-slate-200: #1e293b;
+
+  --color-cyan-700: #155e75;
+  --color-cyan-600: #0e7490;
+  --color-cyan-500: #0e7490;
+  --color-cyan-400: #0e7490;
+  --color-cyan-300: #0e7490;
+  --color-cyan-200: #155e75;
+
+  --color-sky-500: #0284c7;
+  --color-sky-300: #0369a1;
+  --color-sky-200: #075985;
+
+  --color-fuchsia-500: #a21caf;
+  --color-fuchsia-400: #86198f;
+  --color-fuchsia-300: #86198f;
+  --color-fuchsia-200: #701a75;
+
+  --color-indigo-500: #4338ca;
+  --color-indigo-300: #3730a3;
+  --color-indigo-200: #312e81;
+}
+
+.dark {
+  color-scheme: dark;
+  --cg-canvas: #0a0a0c;
+  --cg-surface: #131316;
+  --cg-surface-subtle: #1a1a1f;
+  --cg-header: rgba(10, 10, 12, 0.78);
+  --cg-hairline: rgba(255, 255, 255, 0.08);
+  --cg-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px -10px rgba(0, 0, 0, 0.55);
+  --cg-modal-shadow: 0 32px 90px -16px rgba(0, 0, 0, 0.8);
+  --cg-focus: #f59e0b;
+  --cg-slider-track: #27272c;
+  --cg-slider-thumb: #f4f4f5;
+  --cg-slider-thumb-border: rgba(0, 0, 0, 0.35);
+
+  --color-zinc-950: #0e0e11;
+  --color-zinc-900: #141418;
+  --color-zinc-800: #232329;
+  --color-zinc-700: #35353e;
+  --color-zinc-600: #5c5c68;
+  --color-zinc-500: #858591;
+  --color-zinc-400: #a1a1ad;
+  --color-zinc-300: #d4d4dc;
+  --color-zinc-200: #e8e8ee;
+  --color-zinc-100: #f5f5f7;
+
+  --color-amber-500: #f59e0b;
+  --color-amber-400: #fbbf24;
+  --color-amber-300: #fcd34d;
+  --color-amber-200: #fde68a;
+  --color-amber-100: #fef3c7;
+
+  --color-emerald-500: #10b981;
+  --color-emerald-400: #34d399;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-800: #065f46;
+
+  --color-rose-500: #f43f5e;
+  --color-rose-400: #fb7185;
+  --color-rose-300: #fda4af;
+  --color-rose-200: #fecdd3;
+  --color-rose-100: #ffe4e6;
+
+  --color-violet-700: #5b21b6;
+  --color-violet-600: #6d28d9;
+  --color-violet-500: #8b5cf6;
+  --color-violet-300: #c4b5fd;
+  --color-violet-200: #ddd6fe;
+
+  --color-cyan-700: #155e75;
+  --color-cyan-600: #0e7490;
+  --color-cyan-500: #06b6d4;
+  --color-cyan-400: #22d3ee;
+  --color-cyan-300: #67e8f9;
+  --color-cyan-200: #a5f3fc;
+
+  --color-sky-500: #0ea5e9;
+  --color-sky-300: #7dd3fc;
+  --color-sky-200: #bae6fd;
+
+  --color-fuchsia-500: #d946ef;
+  --color-fuchsia-400: #e879f9;
+  --color-fuchsia-300: #f0abfc;
+  --color-fuchsia-200: #f5d0fe;
+
+  --color-indigo-500: #6366f1;
+  --color-indigo-300: #a5b4fc;
+  --color-indigo-200: #c7d2fe;
+
+  --color-purple-500: #a855f7;
+  --color-purple-400: #c084fc;
+  --color-purple-300: #d8b4fe;
+  --color-purple-200: #e9d5ff;
+
+  --color-slate-600: #475569;
+  --color-slate-400: #94a3b8;
+  --color-slate-300: #cbd5e1;
+  --color-slate-200: #e2e8f0;
+}
+
+@layer base {
+  html {
+    background-color: var(--cg-canvas);
+    color: var(--color-zinc-100);
+    scrollbar-gutter: stable;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--cg-canvas);
+    color: var(--color-zinc-100);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  /* Crisp keyboard focus rings */
+  :where(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--cg-focus);
+    outline-offset: 2px;
+  }
+
+  /* Consistent cross-platform <select> height & custom chevron */
+  select {
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%23858591' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.65rem center;
+    background-size: 12px 12px;
+    padding-right: 1.9rem !important;
+  }
+
+  /* Remove cluttered browser number spinners on inline filter pills */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  /* Precision macOS-style range slider */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    height: 18px;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: var(--cg-slider-track);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 14px;
+    width: 14px;
+    margin-top: -5px;
+    border-radius: 9999px;
+    background: var(--cg-slider-thumb);
+    border: 1px solid var(--cg-slider-thumb-border);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+    transition: transform 120ms ease, box-shadow 120ms ease;
+  }
+
+  input[type="range"]:not(:disabled):hover::-webkit-slider-thumb {
+    transform: scale(1.1);
+  }
+
+  input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
+    transform: scale(0.98);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: var(--cg-slider-track);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    height: 14px;
+    width: 14px;
+    border-radius: 9999px;
+    background: var(--cg-slider-thumb);
+    border: 1px solid var(--cg-slider-thumb-border);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+  }
+
+  /* Subtle elevation on primary surface cards */
+  section.rounded-2xl,
+  article.rounded-2xl {
+    box-shadow: var(--cg-card-shadow);
+  }
+}
+
+.cg-canvas {
+  background-color: var(--cg-canvas);
+}
+
+.cg-surface {
+  background-color: var(--cg-surface);
+  border: 1px solid var(--cg-hairline);
+  box-shadow: var(--cg-card-shadow);
+}
+
+.cg-segment {
+  background-color: var(--cg-surface-subtle);
+  border: 1px solid var(--cg-hairline);
+}
+
+.cg-header {
+  background-color: var(--cg-header);
+  border-bottom: 1px solid var(--cg-hairline);
+}
+
+.cg-modal {
+  box-shadow: var(--cg-modal-shadow);
+}
+
+.cg-scroll-strip {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.cg-scroll-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* Off-screen paint skipping for long infinite-scroll grids & tables */
+.cg-cv-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+.cg-cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+/* Smooth fade-scale transition for modals & drawers */
+.modal-enter-active,
+.modal-leave-active {
+  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.modal-enter-from,
+.modal-leave-to {
+  opacity: 0;
+}
+
+.drawer-enter-active,
+.drawer-leave-active {
+  transition: opacity 160ms ease, transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.drawer-enter-from,
+.drawer-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* Non-inverting light ink & dark glass pills over poster artwork so overlays stay crisp on pure-white posters in both Dark and Light Mode */
+.cg-scrim-ink {
+  color: #f4f4f5 !important;
+}
+.cg-scrim-muted {
+  color: rgba(244, 244, 245, 0.78) !important;
+}
+.cg-scrim-emerald {
+  color: #6ee7b7 !important;
+}
+.cg-scrim-sky {
+  color: #7dd3fc !important;
+}
+.cg-scrim-amber {
+  color: #fcd34d !important;
+}
+.cg-scrim-rose {
+  color: #fda4af !important;
+}
+.cg-scrim-purple {
+  color: #d8b4fe !important;
+}
+.cg-scrim-fuchsia {
+  color: #f5d0fe !important;
+}
+.cg-poster-pill {
+  background-color: rgba(9, 9, 11, 0.86) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

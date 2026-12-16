@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to CineGraph are documented in this file.
+
+## [0.1.0] - 2026-12-16
+
+Initial open-source release of **CineGraph**.
+
+### Highlights
+- **Discover & Multi-Source Ratings:** Official daily IMDb `.tsv.gz` streaming loader, background TMDB v3 & OMDb enrichment (with free-tier quota awareness and optional paid-tier concurrency), Bayesian composite scoring (`0–100`), Audience ↔ Critic sliders, Serendipity Dial, real boolean library filters, built-in Smart Views, custom Saved Views, and zero-orphan `20 / 60 / 100 + Infinite` pagination.
+- **Library Command Center (`/library`):**
+  - Dual Poster Grid + Compact Table views with instant natural `A–Z` jump rail (ignoring leading `The`/`A`/`An`), strict **Downloaded Quality** sorting & source/HDR/Atmos filtering (`Remux-2160p` → `SD`), resolution & profile badges, `20 / 60 / 100 + Infinite` pagination, and safe multi-select Bulk Edit confirmation previews.
+  - **Quality & Edition Audit:** Flags Botched 4K transfers, No Official 4K (Fake-4K Shield), Wrong Profile (File OK), 1080p Space-Savers, runtime-verified Edition Mismatches, **Non-HD (`<1080p`)** stragglers (with bulk upgrade search), 4K Reference Upgrades, Missing Original Audio on foreign films, and `*arr` ↔ Jellyfin Sync Drift — with an interactive **Radarr Release Picker**, targeted **`↻ Rescan` / `Rescan Visible`**, and live `Downloading` status badges.
+  - **Disk Hogs Storage Optimizer:** Estimates reclaimable space with 4K-keeper Remux awareness (suggesting standard 4K encodes for verified 4K showcases while targeting `1080p` for botched/fake-4K/space-saver files) and explicit 1-click profile switching (plus opt-in Radarr `MoviesSearch` trigger).
+  - **Missing & Incomplete Franchises:** Home-release availability filtering (hiding unreleased/upcoming monitored titles) with 1-click `Search Now`, plus partially owned TMDB collections with **Safe Batch Grab** preview.
+  - **Silent-Upgrade Watchdog:** Tracks quality, resolution, and edition replacements across library syncs.
+  - **Two-Way Jellyfin Smart Collections:** Syncs Saved Views, Canons, Following feeds, or ad-hoc selections two-way (`Two-Way Merge`, `Pull Only`, `Strict Mirror`) with native Jellyfin Collections, plus importing existing Jellyfin collections.
+- **Transfer & Edition Guide:** 461 curated, source-backed entries bundled in `data/transfers.json`, mappable directly to Radarr/Scryer Quality Profiles, with **Batch Mode** (`Select Switchable`, `Select Owned`, `Grab Missing`), **`Hiding Optimal`** toggle, local overrides, and optional public HTTPS JSON sync.
+- **Automated Critic Calibration & Following:** 38 bundled prominent film critics, continuous polarization matrix (`0.6·σ + 0.4·IQR`), watched-first active-learning calibration, Z-score Pearson shrinkage matching, Following feed, Cult Classic alerts, and dry-run-first Auto-Pull rules.
+- **Pull the Thread & Filmographies:** 6-edge explainable film graph (Director, DP, Composer, Writer/Cast, Thematic DNA + Jellyfin tags + TMDB recommendations, Co-Endorsed Critics) with 2-hop stretch mode and clickable Person Filmography pages.
+- **Taste Genome, Tonight Picker & 20 Canons:** Zero-AI TF-IDF craft profile, Filmography Gaps, Country/Decade Blindspots, runtime-bounded director-diverse Tonight Picker (`Finishes at HH:mm`), and 20 curated festival/award/movement Canon packs.
+- **Connectors & Packaging:** Radarr v3, Scryer GraphQL, Jellyfin, Plex, and Emby connectors; built-in MCP server (`stdio` + `POST /mcp`); secret-free JSON backup & Letterboxd CSV export; first-run Setup Wizard; adaptive Light/Dark/System theme; and single-binary hardened Docker container (`uid=10001`, `read_only`, `cap_drop: [ALL]`).

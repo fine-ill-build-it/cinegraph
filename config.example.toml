@@ -1,0 +1,117 @@
+# CineGraph configuration
+# Copy to config.toml (gitignored) and fill in your credentials.
+# Supported environment overrides:
+#   CINEGRAPH_CONFIG, CINEGRAPH_HOST, CINEGRAPH_PORT, CINEGRAPH_DB_PATH,
+#   CINEGRAPH_CANONS_DIR, CINEGRAPH_CORS_ALLOWED_ORIGINS (comma-separated),
+#   CINEGRAPH_IMDB_BASE_URL, CINEGRAPH_IMDB_MIN_VOTES,
+#   CINEGRAPH_TMDB_API_KEY, CINEGRAPH_TMDB_PAID,
+#   CINEGRAPH_OMDB_API_KEY, CINEGRAPH_OMDB_PAID,
+#   CINEGRAPH_RADARR_{ENABLED,URL,API_KEY,QUALITY_PROFILE_ID,ROOT_FOLDER_PATH},
+#   CINEGRAPH_SCRYER_{ENABLED,URL,API_KEY,QUALITY_PROFILE_ID,ROOT_FOLDER_PATH},
+#   CINEGRAPH_JELLYFIN_{ENABLED,URL,API_KEY,USER_ID,PUBLIC_URL},
+#   CINEGRAPH_PLEX_{ENABLED,URL,TOKEN,PUBLIC_URL,SECTION_IDS},
+#   CINEGRAPH_EMBY_{ENABLED,URL,API_KEY,USER_ID,PUBLIC_URL}
+
+[server]
+host = "127.0.0.1"
+port = 7878
+db_path = "data/cinegraph.db"
+# Optional directory for drop-in community/personal JSON canon packs
+canons_dir = "canons"
+# Optional explicit CORS allowlist (empty = same-origin embedded SPA only)
+cors_allowed_origins = []
+
+[imdb]
+# Official IMDb daily dataset mirror (https://datasets.imdbws.com)
+base_url = "https://datasets.imdbws.com"
+# Only import feature films (titleType = 'movie') with at least this many votes.
+min_votes = 500
+# Include adult titles from title.basics.tsv.gz
+include_adult = false
+
+[scoring]
+# Bayesian vote priors & global mean (0-100 scale)
+imdb_prior_votes = 10000.0
+tmdb_prior_votes = 500.0
+global_mean = 68.0
+# Default source weights (automatically renormalized over available sources)
+weight_imdb = 0.35
+weight_tmdb = 0.15
+weight_metacritic = 0.25
+weight_rt_critic = 0.15
+weight_rt_audience = 0.10
+
+[tmdb]
+api_key = ""
+# Rate limit delay between TMDB v3 requests (ms)
+rate_limit_ms = 260
+# Set true for paid/commercial TMDB plans to unlock higher throughput and unlimited background catalog waves
+paid = false
+
+[omdb]
+api_key = ""
+# Rate limit delay between OMDb requests (ms)
+rate_limit_ms = 250
+# Re-enrich cached OMDb scores for releases < 2 years old after N days
+recent_refresh_days = 30
+# Set true for Patreon/paid OMDb keys to bypass the 900/day free-tier cap and enable concurrent full-library sync
+paid = false
+
+[radarr]
+enabled = false
+# Note: Radarr also defaults to :7878; if running on the same host, change [server].port (e.g. 7979).
+url = "http://radarr.local:7878"
+api_key = ""
+# Defaults for 1-Click Grab and Auto-Pull
+quality_profile_id = 1
+root_folder_path = "/movies"
+
+[scryer]
+enabled = false
+# GraphQL endpoint URL (e.g. http://127.0.0.1:8080/graphql)
+url = "http://127.0.0.1:8080/graphql"
+api_key = ""
+quality_profile_id = "1080p"
+root_folder_path = "/movies"
+
+[jellyfin]
+enabled = false
+url = "http://127.0.0.1:8096"
+api_key = ""
+# Target Jellyfin user ID (if empty, CineGraph auto-resolves the first user)
+user_id = ""
+# Optional external URL for "Play in Jellyfin" deep links (defaults to url)
+public_url = ""
+
+[plex]
+enabled = false
+url = "http://plex.local:32400"
+token = ""
+# Optional local/custom web URL (if empty, deep links open in https://app.plex.tv)
+public_url = ""
+# Optional Plex library section keys to include (empty = all movie sections)
+section_ids = []
+
+[emby]
+enabled = false
+url = "http://emby.local:8096"
+api_key = ""
+# Target Emby user ID (if empty, CineGraph auto-resolves the first admin/active user)
+user_id = ""
+# Optional external URL for "Play in Emby" deep links (defaults to url)
+public_url = ""
+
+[transfers]
+# Optional public HTTPS JSON URL to sync community Transfer & Edition Guide updates
+remote_url = ""
+
+[transfers.profile_mappings]
+# Optional mapping from Transfer Guide tiers to Radarr/Scryer Quality Profile IDs.
+# Configure these visually under Settings -> Transfer & Edition Quality Profiles.
+# botched_4k_profile_id = "4"
+# no_official_4k_profile_id = "4"
+# space_saver_1080p_profile_id = "4"
+# reference_4k_profile_id = "6"
+# worth_it_4k_profile_id = "6"
+# upscale_hdr_profile_id = "6"
+# hd_1080p_profile_id = "4"
