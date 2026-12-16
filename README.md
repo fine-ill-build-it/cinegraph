@@ -74,7 +74,7 @@ cd cinegraph
 docker compose up -d
 ```
 
-Open **`http://127.0.0.1:7878`** — the first-run **Setup Wizard** guides you through connecting TMDB, OMDb, Radarr/Scryer, and Jellyfin/Plex/Emby, then streams IMDb datasets and syncs your library and critics automatically.
+Open **`http://127.0.0.1:7424`** — the first-run **Setup Wizard** guides you through connecting TMDB, OMDb, Radarr/Scryer, and Jellyfin/Plex/Emby, then streams IMDb datasets and syncs your library and critics automatically.
 
 > **Need Kubernetes, Proxmox LXC, Unraid, TrueNAS Scale, reverse-proxy configs (Traefik / Caddy / NPM), or native source builds?**
 > See the dedicated **[Installation Guide (`INSTALL.md`)](INSTALL.md)**.

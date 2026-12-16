@@ -14,7 +14,7 @@
 
 [server]
 host = "127.0.0.1"
-port = 7878
+port = 7424
 db_path = "data/cinegraph.db"
 # Optional directory for drop-in community/personal JSON canon packs
 canons_dir = "canons"
@@ -59,7 +59,6 @@ paid = false
 
 [radarr]
 enabled = false
-# Note: Radarr also defaults to :7878; if running on the same host, change [server].port (e.g. 7979).
 url = "http://radarr.local:7878"
 api_key = ""
 # Defaults for 1-Click Grab and Auto-Pull

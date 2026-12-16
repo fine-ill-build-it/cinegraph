@@ -90,7 +90,7 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             host: "127.0.0.1".to_string(),
-            port: 7878,
+            port: 7424,
             db_path: PathBuf::from("data/cinegraph.db"),
             canons_dir: Some(PathBuf::from("canons")),
             cors_allowed_origins: Vec::new(),

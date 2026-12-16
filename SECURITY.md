@@ -21,7 +21,7 @@ CineGraph is engineered as a self-hosted homelab application with defense-in-dep
   - CSV exports neutralize OWASP CWE-1236 spreadsheet formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`, and whitespace-prefixed variants).
   - Strict Content-Security-Policy (`script-src 'self'`, zero inline scripts) with `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`.
 - **Hardened Container Defaults:**
-  - Runs as unprivileged `uid=10001:10001` with a read-only binary (`0555`), no Node/Bun/curl/apt in the runtime layer, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, and loopback-bound `127.0.0.1:7878` by default.
+  - Runs as unprivileged `uid=10001:10001` with a read-only binary (`0555`), no Node/Bun/curl/apt in the runtime layer, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, and loopback-bound `127.0.0.1:7424` by default.
 
 ---
 

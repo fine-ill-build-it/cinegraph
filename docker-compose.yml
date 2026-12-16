@@ -21,11 +21,10 @@ services:
       start_period: 10s
     ports:
       # Bound to loopback by default; place behind your reverse proxy with auth for remote access.
-      # Change host port (e.g. "127.0.0.1:7979:7878") if Radarr also uses 7878 on this host.
-      - "127.0.0.1:7878:7878"
+      - "127.0.0.1:7424:7424"
     environment:
       CINEGRAPH_HOST: "0.0.0.0"
-      CINEGRAPH_PORT: "7878"
+      CINEGRAPH_PORT: "7424"
       CINEGRAPH_DB_PATH: "/app/data/cinegraph.db"
       CINEGRAPH_CONFIG: "/app/config/config.toml"
       CINEGRAPH_CANONS_DIR: "/app/canons"

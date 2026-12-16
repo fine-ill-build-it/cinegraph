@@ -901,7 +901,7 @@ reviews:
     #[tokio::test]
     async fn validate_public_rss_url_blocks_ssrf_and_untangled() {
         assert!(validate_public_rss_url("file:///etc/passwd").await.is_err());
-        assert!(validate_public_rss_url("http://127.0.0.1:7878/api/v1/status").await.is_err());
+        assert!(validate_public_rss_url("http://127.0.0.1:7424/api/v1/status").await.is_err());
         assert!(validate_public_rss_url("http://169.254.169.254/latest/meta-data/").await.is_err());
         assert!(validate_public_rss_url("http://10.0.0.5/feed.xml").await.is_err());
         assert!(validate_public_rss_url("https://movies.slidebean.com/rss").await.is_err());

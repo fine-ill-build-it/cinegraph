@@ -2,6 +2,12 @@
 
 All notable changes to CineGraph are documented in this file.
 
+## [0.1.1] - 2026-12-16
+
+### Changed
+- Changed default HTTP listening port from `7878` to `7424` across server defaults, Docker, Compose, Kubernetes, systemd, and docs so CineGraph runs cleanly alongside Radarr (`7878`) with zero port collisions out of the box.
+- Pinned all multi-stage `Dockerfile` base images to verified multi-arch `@sha256:` digests for reproducible builds and OpenSSF Scorecard `Pinned-Dependencies` compliance.
+
 ## [0.1.0] - 2026-12-16
 
 Initial open-source release of **CineGraph**.

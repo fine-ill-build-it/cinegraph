@@ -17,7 +17,7 @@ cleanup() {
 }
 trap cleanup INT TERM EXIT
 
-echo "Starting CineGraph Rust backend on http://127.0.0.1:7878 ..."
+echo "Starting CineGraph Rust backend on http://127.0.0.1:7424 ..."
 RUST_LOG="${RUST_LOG:-cinegraph=debug,tower_http=info}" cargo run -- serve &
 BACKEND_PID=$!
 

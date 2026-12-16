@@ -2,7 +2,7 @@
 
 CineGraph runs as a single self-contained native binary or minimal hardened container with zero external database dependencies.
 
-- **Default Port:** `7878` *(Note: Radarr also defaults to `7878`. If running on the same host without separate IPs, map a different host port such as `7979:7878` or set `CINEGRAPH_PORT=7979`.)*
+- **Default Port:** `7424` *(chosen to avoid colliding with Radarr `7878` and common `*arr` ports)*
 - **Persistent Paths:**
   - `/app/data` — SQLite database (`cinegraph.db`, WAL/SHM)
   - `/app/config` — `config.toml` and optional `transfers.local.json`
@@ -32,10 +32,10 @@ services:
       - /tmp:size=64m,noexec,nosuid,nodev
     ports:
       # Bound to loopback by default; place behind a reverse proxy with auth for remote access.
-      - "127.0.0.1:7878:7878"
+      - "127.0.0.1:7424:7424"
     environment:
       CINEGRAPH_HOST: "0.0.0.0"
-      CINEGRAPH_PORT: "7878"
+      CINEGRAPH_PORT: "7424"
       CINEGRAPH_DB_PATH: "/app/data/cinegraph.db"
       CINEGRAPH_CONFIG: "/app/config/config.toml"
       CINEGRAPH_CANONS_DIR: "/app/canons"
@@ -73,7 +73,7 @@ CineGraph has no built-in user login layer by design — when exposing it beyond
       - "traefik.http.routers.cinegraph.entrypoints=websecure"
       - "traefik.http.routers.cinegraph.tls.certresolver=letsencrypt"
       - "traefik.http.routers.cinegraph.middlewares=authelia@docker"
-      - "traefik.http.services.cinegraph.loadbalancer.server.port=7878"
+      - "traefik.http.services.cinegraph.loadbalancer.server.port=7424"
       - "traefik.http.services.cinegraph.loadbalancer.responseforwarding.flushinterval=100ms"
 ```
 
@@ -81,7 +81,7 @@ CineGraph has no built-in user login layer by design — when exposing it beyond
 
 ```caddyfile
 cinegraph.example.com {
-    reverse_proxy 127.0.0.1:7878 {
+    reverse_proxy 127.0.0.1:7424 {
         flush_interval -1
     }
 }
@@ -93,7 +93,7 @@ In NPM, enable **Websockets Support** and add the following under **Advanced →
 
 ```nginx
 location /api/v1/jobs/stream {
-    proxy_pass http://cinegraph:7878;
+    proxy_pass http://cinegraph:7424;
     proxy_http_version 1.1;
     proxy_set_header Host $http_host;
     proxy_set_header Connection "";
@@ -120,7 +120,7 @@ docker run -d \
   --cap-drop=ALL \
   --security-opt no-new-privileges:true \
   --tmpfs /tmp:size=64m,noexec,nosuid,nodev \
-  -p 127.0.0.1:7878:7878 \
+  -p 127.0.0.1:7424:7424 \
   -v cinegraph_data:/app/data \
   -v cinegraph_config:/app/config \
   -e RUST_LOG=cinegraph=info \
@@ -198,12 +198,12 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
-              containerPort: 7878
+              containerPort: 7424
           env:
             - name: CINEGRAPH_HOST
               value: "0.0.0.0"
             - name: CINEGRAPH_PORT
-              value: "7878"
+              value: "7424"
             - name: CINEGRAPH_DB_PATH
               value: "/app/data/cinegraph.db"
             - name: CINEGRAPH_CONFIG
@@ -324,7 +324,7 @@ Restart=on-failure
 RestartSec=5s
 
 Environment=CINEGRAPH_HOST=0.0.0.0
-Environment=CINEGRAPH_PORT=7878
+Environment=CINEGRAPH_PORT=7424
 Environment=CINEGRAPH_DB_PATH=/var/lib/cinegraph/data/cinegraph.db
 Environment=CINEGRAPH_CONFIG=/etc/cinegraph/config.toml
 Environment=CINEGRAPH_CANONS_DIR=/var/lib/cinegraph/canons
@@ -358,7 +358,7 @@ systemctl status cinegraph
 ### Unraid (Docker Tab → Add Container)
 - **Repository:** `ghcr.io/fine-ill-build-it/cinegraph:latest`
 - **Network Type:** `bridge` (or your custom `*arr` Docker network so `http://radarr:7878` and `http://jellyfin:8096` resolve by container name)
-- **Port:** Container `7878` → Host `7979` *(recommended if Radarr uses `7878`)*
+- **Port:** Container `7424` → Host `7424`
 - **Paths:**
   - `/app/data` → `/mnt/user/appdata/cinegraph/data`
   - `/app/config` → `/mnt/user/appdata/cinegraph/config`
@@ -434,7 +434,7 @@ CineGraph exposes its discovery, Pull-the-Thread, calibration, taste genome, Ton
 Point any Streamable HTTP / JSON-RPC MCP client at:
 
 ```text
-http://127.0.0.1:7878/mcp
+http://127.0.0.1:7424/mcp
 ```
 
 *Note: When calling `POST /mcp` from a browser origin, configure `server.cors_allowed_origins` (or `CINEGRAPH_CORS_ALLOWED_ORIGINS`) explicitly; CLI/server-to-server MCP clients without a browser `Origin` header work out of the box.*
