@@ -1,5 +1,10 @@
 # CineGraph
 
+[![CI](https://github.com/fine-ill-build-it/cinegraph/actions/workflows/ci.yml/badge.svg)](https://github.com/fine-ill-build-it/cinegraph/actions/workflows/ci.yml)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18254/badge)](https://www.bestpractices.dev/projects/18254)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/fine-ill-build-it/cinegraph/badge)](https://scorecard.dev/viewer/?uri=github.com/fine-ill-build-it/cinegraph)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **Self-hosted movie discovery, multi-source ratings, critic calibration, transfer & edition auditing, and library intelligence for Radarr, Scryer, Jellyfin, Plex, and Emby.**
 
 Ships as a single native Rust binary with an embedded Vue 3 SPA and SQLite WAL/FTS5 database — zero runtime external databases, zero telemetry, and zero AI/LLM dependencies. Every ranking, critic match, taste signal, graph traversal, and library audit is 100% deterministic math.
