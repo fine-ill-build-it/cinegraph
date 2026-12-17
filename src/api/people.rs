@@ -211,7 +211,8 @@ pub fn load_person_detail(
             (s, c)
         }
     });
-    let average_composite_score = (score_cnt > 0).then(|| (score_sum / score_cnt as f64 * 10.0).round() / 10.0);
+    let average_composite_score =
+        (score_cnt > 0).then(|| (score_sum / score_cnt as f64 * 10.0).round() / 10.0);
 
     Ok(Some(PersonDetailResponse {
         tmdb_person_id,

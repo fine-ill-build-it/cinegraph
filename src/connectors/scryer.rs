@@ -447,8 +447,14 @@ mod tests {
         assert!(!items[0].is_downloading);
         assert!(!items[1].has_file);
         assert!(items[1].is_downloading);
-        assert!(!items[2].is_downloading, "empty status must not be treated as downloading");
-        assert!(!items[3].is_downloading, "warning status must not be treated as downloading");
+        assert!(
+            !items[2].is_downloading,
+            "empty status must not be treated as downloading"
+        );
+        assert!(
+            !items[3].is_downloading,
+            "warning status must not be treated as downloading"
+        );
     }
 
     #[tokio::test]

@@ -28,6 +28,7 @@ pub struct TmdbBatchStats {
 
 pub struct TmdbClient {
     http: Client,
+    base_url: String,
     api_key: String,
     rate_limit: Duration,
     paid: bool,
@@ -35,6 +36,11 @@ pub struct TmdbClient {
 
 impl TmdbClient {
     pub fn new(http: Client, cfg: &TmdbConfig) -> Self {
+        Self::with_base_url(http, cfg, TMDB_API_BASE)
+    }
+
+    /// Creates a TMDB client targeting a custom base URL (used in offline mock-server tests).
+    pub fn with_base_url(http: Client, cfg: &TmdbConfig, base_url: impl Into<String>) -> Self {
         let raw = cfg.api_key.expose().trim();
         let cleaned = raw
             .strip_prefix("Bearer ")
@@ -43,6 +49,7 @@ impl TmdbClient {
             .trim();
         Self {
             http,
+            base_url: base_url.into().trim_end_matches('/').to_string(),
             api_key: cleaned.to_string(),
             rate_limit: Duration::from_millis(if cfg.paid {
                 cfg.rate_limit_ms.clamp(20, 100)
@@ -69,7 +76,7 @@ impl TmdbClient {
         path: &str,
         extra_query: &[(&str, &str)],
     ) -> Result<Option<Response>> {
-        let endpoint = format!("{TMDB_API_BASE}{path}");
+        let endpoint = format!("{}{path}", self.base_url);
         let mut backoff = Duration::from_millis(500);
 
         for attempt in 0..MAX_RETRY_ATTEMPTS {
@@ -162,7 +169,10 @@ impl TmdbClient {
         };
 
         let Some(resp) = self
-            .send_get_optional(&format!("/find/{imdb_id}"), &[("external_source", "imdb_id")])
+            .send_get_optional(
+                &format!("/find/{imdb_id}"),
+                &[("external_source", "imdb_id")],
+            )
             .await?
         else {
             return Ok(None);
@@ -174,7 +184,11 @@ impl TmdbClient {
             .map_err(|e| e.without_url())
             .context("failed to decode TMDB /find response")?;
 
-        Ok(parsed.movie_results.first().map(|m| m.id).filter(|&id| id > 0))
+        Ok(parsed
+            .movie_results
+            .first()
+            .map(|m| m.id)
+            .filter(|&id| id > 0))
     }
 
     /// Fetches full TMDB movie metadata + credits + keywords in a single API call.
@@ -249,14 +263,17 @@ impl TmdbClient {
         let Some(enrichment) = self.fetch_movie_enrichment(imdb_id, known_tmdb_id).await? else {
             let db_stamp = db.clone();
             let id_owned = imdb_id.to_string();
-            let _ = tokio::task::spawn_blocking(move || db_stamp.stamp_tmdb_not_found(&id_owned)).await;
+            let _ =
+                tokio::task::spawn_blocking(move || db_stamp.stamp_tmdb_not_found(&id_owned)).await;
             return Ok(false);
         };
         let db_clone = db.clone();
         let scoring_clone = scoring.clone();
-        tokio::task::spawn_blocking(move || db_clone.save_tmdb_enrichment(&enrichment, &scoring_clone))
-            .await
-            .context("tmdb save task panicked")??;
+        tokio::task::spawn_blocking(move || {
+            db_clone.save_tmdb_enrichment(&enrichment, &scoring_clone)
+        })
+        .await
+        .context("tmdb save task panicked")??;
         Ok(true)
     }
 
@@ -347,6 +364,7 @@ impl TmdbClient {
 
             let worker_client = TmdbClient {
                 http: client_http.clone(),
+                base_url: self.base_url.clone(),
                 api_key: client_key.clone(),
                 rate_limit: client_rl,
                 paid: client_paid,
@@ -556,7 +574,7 @@ fn map_tmdb_details(imdb_id: &str, details: TmdbMovieDetails) -> TmdbEnrichmentI
         title: details.title,
         original_title: details.original_title,
         year,
-        runtime_min: details.runtime.filter(|&r| r > 0),
+        runtime_min: details.runtime.filter(|&r| (1..=10_000).contains(&r)),
         genres,
         countries,
         original_lang: details.original_language,

@@ -381,8 +381,8 @@ pub fn is_forbidden_untangled_host(host: &str) -> bool {
 /// Validates an http/https URL, rejects embedded credentials, and optionally forbids Untangled.
 pub fn validate_http_url(field: &str, raw: &str, forbid_untangled: bool) -> Result<Url> {
     let trimmed = raw.trim();
-    let parsed = Url::parse(trimmed)
-        .with_context(|| format!("{field} must be a valid http/https URL"))?;
+    let parsed =
+        Url::parse(trimmed).with_context(|| format!("{field} must be a valid http/https URL"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
         bail!("{field} must use http:// or https:// scheme");
     }
@@ -466,9 +466,8 @@ impl AppConfig {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        fs::create_dir_all(parent).with_context(|| {
-            format!("failed to create config directory {}", parent.display())
-        })?;
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create config directory {}", parent.display()))?;
 
         let persisted = PersistAppConfig::from(self);
         let serialized =
@@ -493,7 +492,9 @@ impl AppConfig {
                     .write(true)
                     .mode(0o600)
                     .open(&tmp_path)
-                    .with_context(|| format!("failed to open temp config {}", tmp_path.display()))?;
+                    .with_context(|| {
+                        format!("failed to open temp config {}", tmp_path.display())
+                    })?;
                 file.write_all(full_body.as_bytes())?;
                 file.sync_all()?;
             }
@@ -504,7 +505,9 @@ impl AppConfig {
                     .create_new(true)
                     .write(true)
                     .open(&tmp_path)
-                    .with_context(|| format!("failed to open temp config {}", tmp_path.display()))?;
+                    .with_context(|| {
+                        format!("failed to open temp config {}", tmp_path.display())
+                    })?;
                 file.write_all(full_body.as_bytes())?;
                 file.sync_all()?;
             }
@@ -565,19 +568,23 @@ impl AppConfig {
     }
 
     fn apply_env_overrides(&mut self) -> Result<()> {
-        if let Ok(v) = env::var("CINEGRAPH_HOST") {
+        self.apply_env_from(|k| env::var(k).ok())
+    }
+
+    fn apply_env_from(&mut self, lookup: impl Fn(&str) -> Option<String>) -> Result<()> {
+        if let Some(v) = lookup("CINEGRAPH_HOST") {
             self.server.host = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_PORT") {
+        if let Some(v) = lookup("CINEGRAPH_PORT") {
             self.server.port = v
                 .trim()
                 .parse()
                 .with_context(|| format!("invalid CINEGRAPH_PORT '{v}'"))?;
         }
-        if let Ok(v) = env::var("CINEGRAPH_DB_PATH") {
+        if let Some(v) = lookup("CINEGRAPH_DB_PATH") {
             self.server.db_path = PathBuf::from(v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_CANONS_DIR") {
+        if let Some(v) = lookup("CINEGRAPH_CANONS_DIR") {
             let trimmed = v.trim();
             self.server.canons_dir = if trimmed.is_empty() {
                 None
@@ -585,7 +592,7 @@ impl AppConfig {
                 Some(PathBuf::from(trimmed))
             };
         }
-        if let Ok(v) = env::var("CINEGRAPH_CORS_ALLOWED_ORIGINS") {
+        if let Some(v) = lookup("CINEGRAPH_CORS_ALLOWED_ORIGINS") {
             self.server.cors_allowed_origins = v
                 .split(',')
                 .map(str::trim)
@@ -593,91 +600,91 @@ impl AppConfig {
                 .map(ToOwned::to_owned)
                 .collect();
         }
-        if let Ok(v) = env::var("CINEGRAPH_IMDB_BASE_URL") {
+        if let Some(v) = lookup("CINEGRAPH_IMDB_BASE_URL") {
             self.imdb.base_url = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_IMDB_MIN_VOTES") {
+        if let Some(v) = lookup("CINEGRAPH_IMDB_MIN_VOTES") {
             self.imdb.min_votes = v
                 .trim()
                 .parse()
                 .with_context(|| format!("invalid CINEGRAPH_IMDB_MIN_VOTES '{v}'"))?;
         }
-        if let Ok(v) = env::var("CINEGRAPH_TMDB_API_KEY") {
+        if let Some(v) = lookup("CINEGRAPH_TMDB_API_KEY") {
             self.tmdb.api_key = SecretString::new(v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_TMDB_PAID") {
+        if let Some(v) = lookup("CINEGRAPH_TMDB_PAID") {
             self.tmdb.paid = parse_bool(&v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_OMDB_API_KEY") {
+        if let Some(v) = lookup("CINEGRAPH_OMDB_API_KEY") {
             self.omdb.api_key = SecretString::new(v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_OMDB_PAID") {
+        if let Some(v) = lookup("CINEGRAPH_OMDB_PAID") {
             self.omdb.paid = parse_bool(&v);
         }
 
-        if let Ok(v) = env::var("CINEGRAPH_RADARR_ENABLED") {
+        if let Some(v) = lookup("CINEGRAPH_RADARR_ENABLED") {
             self.radarr.enabled = parse_bool(&v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_RADARR_URL") {
+        if let Some(v) = lookup("CINEGRAPH_RADARR_URL") {
             self.radarr.url = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_RADARR_API_KEY") {
+        if let Some(v) = lookup("CINEGRAPH_RADARR_API_KEY") {
             self.radarr.api_key = SecretString::new(v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_RADARR_QUALITY_PROFILE_ID") {
+        if let Some(v) = lookup("CINEGRAPH_RADARR_QUALITY_PROFILE_ID") {
             self.radarr.quality_profile_id = v
                 .trim()
                 .parse()
                 .with_context(|| format!("invalid CINEGRAPH_RADARR_QUALITY_PROFILE_ID '{v}'"))?;
         }
-        if let Ok(v) = env::var("CINEGRAPH_RADARR_ROOT_FOLDER_PATH") {
+        if let Some(v) = lookup("CINEGRAPH_RADARR_ROOT_FOLDER_PATH") {
             self.radarr.root_folder_path = v;
         }
 
-        if let Ok(v) = env::var("CINEGRAPH_SCRYER_ENABLED") {
+        if let Some(v) = lookup("CINEGRAPH_SCRYER_ENABLED") {
             self.scryer.enabled = parse_bool(&v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_SCRYER_URL") {
+        if let Some(v) = lookup("CINEGRAPH_SCRYER_URL") {
             self.scryer.url = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_SCRYER_API_KEY") {
+        if let Some(v) = lookup("CINEGRAPH_SCRYER_API_KEY") {
             self.scryer.api_key = SecretString::new(v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_SCRYER_QUALITY_PROFILE_ID") {
+        if let Some(v) = lookup("CINEGRAPH_SCRYER_QUALITY_PROFILE_ID") {
             self.scryer.quality_profile_id = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_SCRYER_ROOT_FOLDER_PATH") {
+        if let Some(v) = lookup("CINEGRAPH_SCRYER_ROOT_FOLDER_PATH") {
             self.scryer.root_folder_path = v;
         }
 
-        if let Ok(v) = env::var("CINEGRAPH_JELLYFIN_ENABLED") {
+        if let Some(v) = lookup("CINEGRAPH_JELLYFIN_ENABLED") {
             self.jellyfin.enabled = parse_bool(&v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_JELLYFIN_URL") {
+        if let Some(v) = lookup("CINEGRAPH_JELLYFIN_URL") {
             self.jellyfin.url = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_JELLYFIN_API_KEY") {
+        if let Some(v) = lookup("CINEGRAPH_JELLYFIN_API_KEY") {
             self.jellyfin.api_key = SecretString::new(v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_JELLYFIN_USER_ID") {
+        if let Some(v) = lookup("CINEGRAPH_JELLYFIN_USER_ID") {
             self.jellyfin.user_id = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_JELLYFIN_PUBLIC_URL") {
+        if let Some(v) = lookup("CINEGRAPH_JELLYFIN_PUBLIC_URL") {
             self.jellyfin.public_url = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_PLEX_ENABLED") {
+        if let Some(v) = lookup("CINEGRAPH_PLEX_ENABLED") {
             self.plex.enabled = parse_bool(&v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_PLEX_URL") {
+        if let Some(v) = lookup("CINEGRAPH_PLEX_URL") {
             self.plex.url = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_PLEX_TOKEN") {
+        if let Some(v) = lookup("CINEGRAPH_PLEX_TOKEN") {
             self.plex.token = SecretString::new(v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_PLEX_PUBLIC_URL") {
+        if let Some(v) = lookup("CINEGRAPH_PLEX_PUBLIC_URL") {
             self.plex.public_url = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_PLEX_SECTION_IDS") {
+        if let Some(v) = lookup("CINEGRAPH_PLEX_SECTION_IDS") {
             self.plex.section_ids = v
                 .split(',')
                 .map(str::trim)
@@ -685,19 +692,19 @@ impl AppConfig {
                 .map(ToOwned::to_owned)
                 .collect();
         }
-        if let Ok(v) = env::var("CINEGRAPH_EMBY_ENABLED") {
+        if let Some(v) = lookup("CINEGRAPH_EMBY_ENABLED") {
             self.emby.enabled = parse_bool(&v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_EMBY_URL") {
+        if let Some(v) = lookup("CINEGRAPH_EMBY_URL") {
             self.emby.url = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_EMBY_API_KEY") {
+        if let Some(v) = lookup("CINEGRAPH_EMBY_API_KEY") {
             self.emby.api_key = SecretString::new(v);
         }
-        if let Ok(v) = env::var("CINEGRAPH_EMBY_USER_ID") {
+        if let Some(v) = lookup("CINEGRAPH_EMBY_USER_ID") {
             self.emby.user_id = v;
         }
-        if let Ok(v) = env::var("CINEGRAPH_EMBY_PUBLIC_URL") {
+        if let Some(v) = lookup("CINEGRAPH_EMBY_PUBLIC_URL") {
             self.emby.public_url = v;
         }
         Ok(())
@@ -954,5 +961,224 @@ mod tests {
         let mut cfg2 = AppConfig::default();
         cfg2.imdb.base_url = "https://movies.slidebean.com".to_string();
         assert!(cfg2.validate().is_err());
+
+        // Validate every connector URL rejection branch cleanly
+        let mut c = AppConfig::default();
+        c.radarr.url = "ftp://radarr.local".into();
+        assert!(c.validate().is_err());
+
+        let mut c = AppConfig::default();
+        c.scryer.url = "https://movies.slidebean.com/graphql".into();
+        assert!(c.validate().is_err());
+
+        let mut c = AppConfig::default();
+        c.jellyfin.url = "file:///etc/passwd".into();
+        assert!(c.validate().is_err());
+
+        let mut c = AppConfig::default();
+        c.plex.url = "ftp://plex.local".into();
+        assert!(c.validate().is_err());
+
+        let mut c = AppConfig::default();
+        c.plex.public_url = "javascript:alert(1)".into();
+        assert!(c.validate().is_err());
+        assert!(c.plex.effective_public_url().is_none());
+
+        let mut c = AppConfig::default();
+        c.emby.url = "ftp://emby.local".into();
+        assert!(c.validate().is_err());
+
+        let mut c = AppConfig::default();
+        c.emby.public_url = "javascript:alert(1)".into();
+        assert!(c.validate().is_err());
+        assert!(c.emby.effective_public_url().is_none());
+
+        let mut c = AppConfig::default();
+        c.transfers.remote_url = "https://movies.slidebean.com/t.json".into();
+        assert!(c.validate().is_err());
+
+        // Effective public URLs fall back cleanly to internal URL when public_url is empty
+        let mut c = AppConfig::default();
+        c.jellyfin.url = "http://127.0.0.1:8096/".into();
+        assert_eq!(
+            c.jellyfin.effective_public_url().as_deref(),
+            Some("http://127.0.0.1:8096")
+        );
+        c.plex.url = "http://127.0.0.1:32400/".into();
+        assert_eq!(c.plex.effective_public_url(), None);
+        c.plex.public_url = "https://plex.home/".into();
+        assert_eq!(
+            c.plex.effective_public_url().as_deref(),
+            Some("https://plex.home")
+        );
+        c.emby.url = "http://127.0.0.1:8097/".into();
+        assert_eq!(
+            c.emby.effective_public_url().as_deref(),
+            Some("http://127.0.0.1:8097")
+        );
+
+        // Load from non-existent file returns defaults; malformed TOML returns Err
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("nope.toml");
+        let loaded = AppConfig::load(Some(&missing)).unwrap();
+        assert_eq!(loaded.server.port, 7424);
+
+        let bad_toml = dir.path().join("bad.toml");
+        std::fs::write(&bad_toml, "not = [valid toml").unwrap();
+        assert!(AppConfig::load(Some(&bad_toml)).is_err());
+
+        // Enabled connectors without URL must fail validation
+        for cfg in [
+            {
+                let mut x = AppConfig::default();
+                x.imdb.min_votes = -1;
+                x
+            },
+            {
+                let mut x = AppConfig::default();
+                x.radarr.enabled = true;
+                x
+            },
+            {
+                let mut x = AppConfig::default();
+                x.scryer.enabled = true;
+                x
+            },
+            {
+                let mut x = AppConfig::default();
+                x.jellyfin.enabled = true;
+                x
+            },
+            {
+                let mut x = AppConfig::default();
+                x.plex.enabled = true;
+                x
+            },
+            {
+                let mut x = AppConfig::default();
+                x.emby.enabled = true;
+                x
+            },
+        ] {
+            assert!(cfg.validate().is_err());
+        }
+
+        // Test all CINEGRAPH_* environment variable overrides deterministically without mutating process env
+        let vars: std::collections::HashMap<&str, &str> = [
+            ("CINEGRAPH_HOST", "0.0.0.0"),
+            ("CINEGRAPH_PORT", "8088"),
+            ("CINEGRAPH_DB_PATH", "/tmp/cg.db"),
+            ("CINEGRAPH_CANONS_DIR", "/tmp/canons"),
+            (
+                "CINEGRAPH_CORS_ALLOWED_ORIGINS",
+                "https://a.example, https://b.example",
+            ),
+            ("CINEGRAPH_IMDB_BASE_URL", "https://imdb.example"),
+            ("CINEGRAPH_IMDB_MIN_VOTES", "1200"),
+            ("CINEGRAPH_TMDB_API_KEY", "tmdb-env"),
+            ("CINEGRAPH_TMDB_PAID", "true"),
+            ("CINEGRAPH_OMDB_API_KEY", "omdb-env"),
+            ("CINEGRAPH_OMDB_PAID", "1"),
+            ("CINEGRAPH_RADARR_ENABLED", "yes"),
+            ("CINEGRAPH_RADARR_URL", "http://radarr.local:7878"),
+            ("CINEGRAPH_RADARR_API_KEY", "rad-env"),
+            ("CINEGRAPH_RADARR_QUALITY_PROFILE_ID", "4"),
+            ("CINEGRAPH_RADARR_ROOT_FOLDER_PATH", "/data/movies"),
+            ("CINEGRAPH_SCRYER_ENABLED", "true"),
+            ("CINEGRAPH_SCRYER_URL", "http://scryer.local:8080/graphql"),
+            ("CINEGRAPH_SCRYER_API_KEY", "scr-env"),
+            ("CINEGRAPH_SCRYER_QUALITY_PROFILE_ID", "4k-prof"),
+            ("CINEGRAPH_SCRYER_ROOT_FOLDER_PATH", "/data/scryer"),
+            ("CINEGRAPH_JELLYFIN_ENABLED", "true"),
+            ("CINEGRAPH_JELLYFIN_URL", "http://jf.local:8096"),
+            ("CINEGRAPH_JELLYFIN_API_KEY", "jf-env"),
+            ("CINEGRAPH_JELLYFIN_USER_ID", "u123"),
+            ("CINEGRAPH_JELLYFIN_PUBLIC_URL", "https://jf.example"),
+            ("CINEGRAPH_PLEX_ENABLED", "true"),
+            ("CINEGRAPH_PLEX_URL", "http://plex.local:32400"),
+            ("CINEGRAPH_PLEX_TOKEN", "plex-env"),
+            ("CINEGRAPH_PLEX_PUBLIC_URL", "https://plex.example"),
+            ("CINEGRAPH_PLEX_SECTION_IDS", "1, 2"),
+            ("CINEGRAPH_EMBY_ENABLED", "true"),
+            ("CINEGRAPH_EMBY_URL", "http://emby.local:8096"),
+            ("CINEGRAPH_EMBY_API_KEY", "emby-env"),
+            ("CINEGRAPH_EMBY_USER_ID", "emby-u1"),
+            ("CINEGRAPH_EMBY_PUBLIC_URL", "https://emby.example"),
+        ]
+        .into_iter()
+        .collect();
+
+        let mut env_cfg = AppConfig::default();
+        env_cfg
+            .apply_env_from(|k| vars.get(k).map(|v| (*v).to_string()))
+            .unwrap();
+        assert_eq!(env_cfg.server.host, "0.0.0.0");
+        assert_eq!(env_cfg.server.port, 8088);
+        assert_eq!(env_cfg.server.db_path, PathBuf::from("/tmp/cg.db"));
+        assert_eq!(
+            env_cfg.server.canons_dir,
+            Some(PathBuf::from("/tmp/canons"))
+        );
+        assert_eq!(
+            env_cfg.server.cors_allowed_origins,
+            vec!["https://a.example", "https://b.example"]
+        );
+        assert_eq!(env_cfg.imdb.base_url, "https://imdb.example");
+        assert_eq!(env_cfg.imdb.min_votes, 1200);
+        assert_eq!(env_cfg.tmdb.api_key.expose(), "tmdb-env");
+        assert!(env_cfg.tmdb.paid);
+        assert_eq!(env_cfg.omdb.api_key.expose(), "omdb-env");
+        assert!(env_cfg.omdb.paid);
+        assert!(env_cfg.radarr.enabled);
+        assert_eq!(env_cfg.radarr.url, "http://radarr.local:7878");
+        assert_eq!(env_cfg.radarr.api_key.expose(), "rad-env");
+        assert_eq!(env_cfg.radarr.quality_profile_id, 4);
+        assert_eq!(env_cfg.radarr.root_folder_path, "/data/movies");
+        assert!(env_cfg.scryer.enabled);
+        assert_eq!(env_cfg.scryer.url, "http://scryer.local:8080/graphql");
+        assert_eq!(env_cfg.scryer.api_key.expose(), "scr-env");
+        assert_eq!(env_cfg.scryer.quality_profile_id, "4k-prof");
+        assert_eq!(env_cfg.scryer.root_folder_path, "/data/scryer");
+        assert!(env_cfg.jellyfin.enabled);
+        assert_eq!(env_cfg.jellyfin.url, "http://jf.local:8096");
+        assert_eq!(env_cfg.jellyfin.api_key.expose(), "jf-env");
+        assert_eq!(env_cfg.jellyfin.user_id, "u123");
+        assert_eq!(env_cfg.jellyfin.public_url, "https://jf.example");
+        assert!(env_cfg.plex.enabled);
+        assert_eq!(env_cfg.plex.url, "http://plex.local:32400");
+        assert_eq!(env_cfg.plex.token.expose(), "plex-env");
+        assert_eq!(env_cfg.plex.public_url, "https://plex.example");
+        assert_eq!(env_cfg.plex.section_ids, vec!["1", "2"]);
+        assert!(env_cfg.emby.enabled);
+        assert_eq!(env_cfg.emby.url, "http://emby.local:8096");
+        assert_eq!(env_cfg.emby.api_key.expose(), "emby-env");
+        assert_eq!(env_cfg.emby.user_id, "emby-u1");
+        assert_eq!(env_cfg.emby.public_url, "https://emby.example");
+        assert!(env_cfg.validate().is_ok());
+
+        // Empty CINEGRAPH_CANONS_DIR clears canons_dir; invalid numbers fail cleanly
+        env_cfg
+            .apply_env_from(|k| (k == "CINEGRAPH_CANONS_DIR").then(|| "".to_string()))
+            .unwrap();
+        assert!(env_cfg.server.canons_dir.is_none());
+        assert!(
+            env_cfg
+                .apply_env_from(|k| (k == "CINEGRAPH_PORT").then(|| "notaport".to_string()))
+                .is_err()
+        );
+        assert!(
+            env_cfg
+                .apply_env_from(|k| (k == "CINEGRAPH_IMDB_MIN_VOTES").then(|| "abc".to_string()))
+                .is_err()
+        );
+        assert!(
+            env_cfg
+                .apply_env_from(|k| {
+                    (k == "CINEGRAPH_RADARR_QUALITY_PROFILE_ID").then(|| "abc".to_string())
+                })
+                .is_err()
+        );
+        // Embedded credentials in URL must be rejected
+        assert!(validate_http_url("test", "http://user:pass@radarr.local", true).is_err());
     }
 }

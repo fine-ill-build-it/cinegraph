@@ -254,7 +254,11 @@ pub fn pull_the_thread(
                 }
                 "cast" if w_writer_cast > 0.0 => {
                     let strength = (0.38 * count).min(0.9) * w_writer_cast;
-                    acc.add_edge("writer_cast", format!("Shared Top Cast: {joined}"), strength);
+                    acc.add_edge(
+                        "writer_cast",
+                        format!("Shared Top Cast: {joined}"),
+                        strength,
+                    );
                 }
                 _ => {}
             }
@@ -282,11 +286,8 @@ pub fn pull_the_thread(
             .map(|t| t.trim().to_ascii_lowercase())
             .filter(|t| !t.is_empty() && !seed_kw_lower.contains(t) && !is_generic_tmdb_keyword(t))
             .collect();
-        let seed_genres: HashSet<String> = seed
-            .genres
-            .iter()
-            .map(|g| g.to_ascii_lowercase())
-            .collect();
+        let seed_genres: HashSet<String> =
+            seed.genres.iter().map(|g| g.to_ascii_lowercase()).collect();
 
         let mut dna_pool: BTreeSet<String> = BTreeSet::new();
 
@@ -382,9 +383,8 @@ pub fn pull_the_thread(
                  WHERE jellyfin_tags_json != '[]'
                  ORDER BY imdb_id ASC",
             )?;
-            let rows = stmt.query_map([], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })?;
+            let rows =
+                stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
             for row in rows {
                 let (other_id, tags_json) = row?;
                 let other_tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
@@ -418,8 +418,9 @@ pub fn pull_the_thread(
                  ORDER BY m.composite_score DESC NULLS LAST, COALESCE(m.imdb_votes, 0) DESC, m.imdb_id ASC
                  LIMIT 80",
             )?;
-            let rows =
-                stmt.query_map(params![seed_imdb_id, primary_genre], |r| r.get::<_, String>(0))?;
+            let rows = stmt.query_map(params![seed_imdb_id, primary_genre], |r| {
+                r.get::<_, String>(0)
+            })?;
             for id in rows {
                 dna_pool.insert(id?);
             }
@@ -529,7 +530,7 @@ pub fn pull_the_thread(
             }
 
             if let (Some(sy), Some(oy)) = (seed.year, *other_year) {
-                let diff = f64::from((sy - oy).abs());
+                let diff = f64::from(sy.abs_diff(oy));
                 let prox = (-diff / 12.0).exp();
                 dna_num += 0.20 * prox;
                 dna_den += 0.20;
@@ -613,7 +614,10 @@ pub fn pull_the_thread(
             let mut by_movie: BTreeMap<String, Vec<(String, i64)>> = BTreeMap::new();
             for row in rows {
                 let (other_id, _cid, name, prolific_85) = row?;
-                by_movie.entry(other_id).or_default().push((name, prolific_85));
+                by_movie
+                    .entry(other_id)
+                    .or_default()
+                    .push((name, prolific_85));
             }
 
             let mut scored_critics: Vec<(String, usize, f64, Vec<String>)> = by_movie
@@ -656,7 +660,11 @@ pub fn pull_the_thread(
                 let label = if preview.is_empty() {
                     format!(
                         "Co-endorsed by {shared_count} {}",
-                        if shared_count == 1 { "critic" } else { "critics" }
+                        if shared_count == 1 {
+                            "critic"
+                        } else {
+                            "critics"
+                        }
                     )
                 } else if shared_count == 1 {
                     format!("Shared critic: {preview}")
@@ -713,11 +721,8 @@ pub fn pull_the_thread(
         }
     }
     let seed_decade = seed.year.map(|y| (y / 10) * 10);
-    let seed_genres_lower: HashSet<String> = seed
-        .genres
-        .iter()
-        .map(|g| g.to_ascii_lowercase())
-        .collect();
+    let seed_genres_lower: HashSet<String> =
+        seed.genres.iter().map(|g| g.to_ascii_lowercase()).collect();
     let seed_countries_upper: HashSet<String> = seed
         .countries
         .iter()
@@ -749,7 +754,11 @@ pub fn pull_the_thread(
             if let Some(y) = m.year {
                 let dec = (y / 10) * 10;
                 if seed_decade != Some(dec) {
-                    novelty_score += if !lib_decades.contains(&dec) { 0.45 } else { 0.25 };
+                    novelty_score += if !lib_decades.contains(&dec) {
+                        0.45
+                    } else {
+                        0.25
+                    };
                     novelty_reasons.push(format!("{dec}s era"));
                 }
             }
@@ -805,8 +814,11 @@ pub fn pull_the_thread(
         let quality_tie = m.composite_score.unwrap_or(65.0) / 100.0 * 0.08;
         let final_score = ((acc.score + synergy + quality_tie) * 100.0).round() / 100.0;
 
-        acc.badges
-            .sort_by(|a, b| b.weight.total_cmp(&a.weight).then_with(|| a.label.cmp(&b.label)));
+        acc.badges.sort_by(|a, b| {
+            b.weight
+                .total_cmp(&a.weight)
+                .then_with(|| a.label.cmp(&b.label))
+        });
 
         recs.push(ThreadRecommendation {
             imdb_id: m.imdb_id,
@@ -1142,7 +1154,7 @@ mod tests {
 
     #[test]
     fn pull_the_thread_scores_deduplicates_respects_bridge_and_handles_duplicate_tags_without_underflow()
-    {
+     {
         let db = Database::open_in_memory().unwrap();
         let scoring = ScoringConfig::default();
 
@@ -1184,7 +1196,12 @@ mod tests {
                     original_title: None,
                     year: Some(1982),
                     runtime_min: Some(117),
-                    genres: vec!["Drama".into(), "drama".into(), "DRAMA".into(), "Sci-Fi".into()],
+                    genres: vec![
+                        "Drama".into(),
+                        "drama".into(),
+                        "DRAMA".into(),
+                        "Sci-Fi".into(),
+                    ],
                     imdb_rating: 8.1,
                     imdb_votes: 830_000,
                 },
@@ -1233,13 +1250,31 @@ mod tests {
                 tmdb_rating: Some(7.6),
                 tmdb_votes: Some(13_000),
                 credits: vec![
-                    CreditInput { person: villeneuve.clone(), role: "director".into(), billing_order: 0 },
-                    CreditInput { person: deakins.clone(), role: "cinematographer".into(), billing_order: 1 },
-                    CreditInput { person: zimmer.clone(), role: "composer".into(), billing_order: 2 },
+                    CreditInput {
+                        person: villeneuve.clone(),
+                        role: "director".into(),
+                        billing_order: 0,
+                    },
+                    CreditInput {
+                        person: deakins.clone(),
+                        role: "cinematographer".into(),
+                        billing_order: 1,
+                    },
+                    CreditInput {
+                        person: zimmer.clone(),
+                        role: "composer".into(),
+                        billing_order: 2,
+                    },
                 ],
                 keywords: vec![
-                    KeywordInput { keyword_id: 100, keyword_name: "cyberpunk".into() },
-                    KeywordInput { keyword_id: 101, keyword_name: "dystopia".into() },
+                    KeywordInput {
+                        keyword_id: 100,
+                        keyword_name: "cyberpunk".into(),
+                    },
+                    KeywordInput {
+                        keyword_id: 101,
+                        keyword_name: "dystopia".into(),
+                    },
                 ],
                 recommended_tmdb_ids: vec![78],
             },
@@ -1268,8 +1303,16 @@ mod tests {
                 tmdb_rating: Some(7.4),
                 tmdb_votes: Some(8500),
                 credits: vec![
-                    CreditInput { person: villeneuve.clone(), role: "director".into(), billing_order: 0 },
-                    CreditInput { person: deakins, role: "cinematographer".into(), billing_order: 1 },
+                    CreditInput {
+                        person: villeneuve.clone(),
+                        role: "director".into(),
+                        billing_order: 0,
+                    },
+                    CreditInput {
+                        person: deakins,
+                        role: "cinematographer".into(),
+                        billing_order: 1,
+                    },
                 ],
                 keywords: vec![],
                 recommended_tmdb_ids: vec![],
@@ -1299,10 +1342,21 @@ mod tests {
                 tmdb_rating: Some(7.8),
                 tmdb_votes: Some(12_000),
                 credits: vec![
-                    CreditInput { person: villeneuve, role: "director".into(), billing_order: 0 },
-                    CreditInput { person: zimmer, role: "composer".into(), billing_order: 1 },
+                    CreditInput {
+                        person: villeneuve,
+                        role: "director".into(),
+                        billing_order: 0,
+                    },
+                    CreditInput {
+                        person: zimmer,
+                        role: "composer".into(),
+                        billing_order: 1,
+                    },
                 ],
-                keywords: vec![KeywordInput { keyword_id: 101, keyword_name: "dystopia".into() }],
+                keywords: vec![KeywordInput {
+                    keyword_id: 101,
+                    keyword_name: "dystopia".into(),
+                }],
                 recommended_tmdb_ids: vec![],
             },
             &scoring,
@@ -1330,7 +1384,10 @@ mod tests {
                 tmdb_rating: Some(7.9),
                 tmdb_votes: Some(14_000),
                 credits: vec![],
-                keywords: vec![KeywordInput { keyword_id: 100, keyword_name: "cyberpunk".into() }],
+                keywords: vec![KeywordInput {
+                    keyword_id: 100,
+                    keyword_name: "cyberpunk".into(),
+                }],
                 recommended_tmdb_ids: vec![335984],
             },
             &scoring,
@@ -1419,12 +1476,21 @@ mod tests {
             .iter()
             .find(|r| r.imdb_id == "tt0083658")
             .unwrap();
-        assert!(br.edges.iter().any(|e| e.edge_type == "dna" && e.label.contains("Shared Tag: #Vibes")));
-        assert!(br.edges.iter().any(|e| e.edge_type == "dna" && e.label.contains("Mutual Thematic Twin")));
-        assert!(br
-            .edges
-            .iter()
-            .any(|e| e.edge_type == "critic_coendorsement" && e.label.contains("Mark Kermode")));
+        assert!(
+            br.edges
+                .iter()
+                .any(|e| e.edge_type == "dna" && e.label.contains("Shared Tag: #Vibes"))
+        );
+        assert!(
+            br.edges
+                .iter()
+                .any(|e| e.edge_type == "dna" && e.label.contains("Mutual Thematic Twin"))
+        );
+        assert!(
+            br.edges
+                .iter()
+                .any(|e| e.edge_type == "critic_coendorsement" && e.label.contains("Mark Kermode"))
+        );
         // Single critic co-endorsement must stay damped (<= 0.20 * w_critic)
         let single_critic_edge = br
             .edges
@@ -1450,11 +1516,18 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert!(bridge.recommendations.iter().all(|r| r.imdb_id != "tt0083658"));
-        assert!(bridge
-            .recommendations
-            .iter()
-            .any(|r| r.edges.iter().any(|e| e.edge_type == "bridge_stretch")));
+        assert!(
+            bridge
+                .recommendations
+                .iter()
+                .all(|r| r.imdb_id != "tt0083658")
+        );
+        assert!(
+            bridge
+                .recommendations
+                .iter()
+                .any(|r| r.edges.iter().any(|e| e.edge_type == "bridge_stretch"))
+        );
     }
 
     #[test]
@@ -1642,5 +1715,43 @@ mod tests {
             .find(|e| e.edge_type == "critic_coendorsement")
             .unwrap();
         assert!(solo_edge.weight <= 0.20);
+    }
+
+    #[test]
+    fn pull_the_thread_handles_extreme_i32_years_without_overflow() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("year_overflow.db")).unwrap();
+        let scoring = ScoringConfig::default();
+        db.bulk_upsert_imdb_movies(
+            &[
+                ImdbMovieInput {
+                    imdb_id: "tt2000001".into(),
+                    title: "Seed Film".into(),
+                    original_title: None,
+                    year: Some(2000),
+                    runtime_min: Some(100),
+                    genres: vec!["Drama".into(), "Sci-Fi".into()],
+                    imdb_rating: 8.0,
+                    imdb_votes: 50_000,
+                },
+                ImdbMovieInput {
+                    imdb_id: "tt2000002".into(),
+                    title: "Extreme Year Film".into(),
+                    original_title: None,
+                    year: Some(i32::MIN),
+                    runtime_min: Some(100),
+                    genres: vec!["Drama".into(), "Sci-Fi".into()],
+                    imdb_rating: 8.0,
+                    imdb_votes: 50_000,
+                },
+            ],
+            &scoring,
+        )
+        .unwrap();
+
+        let res = pull_the_thread(&db, "tt2000001", &ThreadQuery::default(), &scoring, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(res.seed.imdb_id, "tt2000001");
     }
 }

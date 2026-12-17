@@ -51,9 +51,11 @@ impl TransferProfileMappings {
     /// even a single 1080p or 4K tier protects new grabs across closely related tiers automatically.
     pub fn profile_for_tier(&self, tier: VideoTier) -> Option<&str> {
         match tier {
-            VideoTier::FourKBotchedStay1080p => Self::non_empty(self.botched_4k_profile_id.as_deref())
-                .or_else(|| Self::non_empty(self.hd_1080p_profile_id.as_deref()))
-                .or_else(|| Self::non_empty(self.no_official_4k_profile_id.as_deref())),
+            VideoTier::FourKBotchedStay1080p => {
+                Self::non_empty(self.botched_4k_profile_id.as_deref())
+                    .or_else(|| Self::non_empty(self.hd_1080p_profile_id.as_deref()))
+                    .or_else(|| Self::non_empty(self.no_official_4k_profile_id.as_deref()))
+            }
             VideoTier::NoOfficial4kStay1080p => {
                 Self::non_empty(self.no_official_4k_profile_id.as_deref())
                     .or_else(|| Self::non_empty(self.hd_1080p_profile_id.as_deref()))
@@ -68,9 +70,11 @@ impl TransferProfileMappings {
                 .or_else(|| Self::non_empty(self.worth_it_4k_profile_id.as_deref())),
             VideoTier::FourKWorthIt => Self::non_empty(self.worth_it_4k_profile_id.as_deref())
                 .or_else(|| Self::non_empty(self.reference_4k_profile_id.as_deref())),
-            VideoTier::Upscale2kDiGreatHdr => Self::non_empty(self.upscale_hdr_profile_id.as_deref())
-                .or_else(|| Self::non_empty(self.worth_it_4k_profile_id.as_deref()))
-                .or_else(|| Self::non_empty(self.reference_4k_profile_id.as_deref())),
+            VideoTier::Upscale2kDiGreatHdr => {
+                Self::non_empty(self.upscale_hdr_profile_id.as_deref())
+                    .or_else(|| Self::non_empty(self.worth_it_4k_profile_id.as_deref()))
+                    .or_else(|| Self::non_empty(self.reference_4k_profile_id.as_deref()))
+            }
         }
     }
 }
@@ -245,7 +249,10 @@ pub fn parse_edition_tokens(
         if norm.contains(" ultimate cut ") || norm.contains(" ultimate edition ") {
             push(EditionKind::UltimateCut);
         }
-        if norm.contains(" untitled cut ") || norm.contains(" bootleg cut ") || (is_explicit_edition_field && norm.contains(" untitled ")) {
+        if norm.contains(" untitled cut ")
+            || norm.contains(" bootleg cut ")
+            || (is_explicit_edition_field && norm.contains(" untitled "))
+        {
             push(EditionKind::UntitledCut);
         }
         if norm.contains(" directors cut ")
@@ -322,7 +329,11 @@ pub fn is_4k_profile(
     if let Some(pid) = profile_id.map(str::trim).filter(|s| !s.is_empty()) {
         if mappings.botched_4k_profile_id.as_deref().map(str::trim) == Some(pid)
             || mappings.no_official_4k_profile_id.as_deref().map(str::trim) == Some(pid)
-            || mappings.space_saver_1080p_profile_id.as_deref().map(str::trim) == Some(pid)
+            || mappings
+                .space_saver_1080p_profile_id
+                .as_deref()
+                .map(str::trim)
+                == Some(pid)
             || mappings.hd_1080p_profile_id.as_deref().map(str::trim) == Some(pid)
         {
             return false;
@@ -382,12 +393,7 @@ pub fn detect_edition_mismatch_with_runtime(
     catalog_runtime_min: Option<i32>,
 ) -> Option<String> {
     let detected = parse_edition_tokens(file_edition, relative_path);
-    detect_edition_mismatch_for_detected(
-        guide,
-        &detected,
-        file_runtime_min,
-        catalog_runtime_min,
-    )
+    detect_edition_mismatch_for_detected(guide, &detected, file_runtime_min, catalog_runtime_min)
 }
 
 /// Internal helper taking pre-parsed `detected` edition kinds to avoid parsing twice per row.
@@ -428,7 +434,9 @@ pub(crate) fn detect_edition_mismatch_for_detected(
     };
 
     // 2. Mandatory non-Theatrical edition (where Theatrical is explicitly in avoid_editions)
-    let theatrical_avoided = avoid_kinds.iter().any(|(_, k)| *k == EditionKind::Theatrical);
+    let theatrical_avoided = avoid_kinds
+        .iter()
+        .any(|(_, k)| *k == EditionKind::Theatrical);
     let matches_any_rec = rec_kinds.iter().any(|rk| detected.contains(rk));
     if theatrical_avoided
         && let Some(rec_k) = rec_kind
@@ -437,7 +445,9 @@ pub(crate) fn detect_edition_mismatch_for_detected(
     {
         // If file is untagged yet its actual runtime is >= 12 min longer than the catalog theatrical
         // runtime (e.g. LOTR Extended 263m vs 201m theatrical), do NOT falsely flag a mismatch!
-        if rec_kinds.iter().any(|rk| is_longer_cut(*rk)) && runtime_delta_min.is_some_and(|d| d >= 12) {
+        if rec_kinds.iter().any(|rk| is_longer_cut(*rk))
+            && runtime_delta_min.is_some_and(|d| d >= 12)
+        {
             return None;
         }
         let rec_str = guide
@@ -879,8 +889,15 @@ pub fn audit_library_transfers(
     let mut audited_below_hd_ids = std::collections::HashSet::new();
 
     for row in rows {
-        let (guide, tmdb_id, poster_path, composite_score, original_lang, catalog_runtime_min, library) =
-            row?;
+        let (
+            guide,
+            tmdb_id,
+            poster_path,
+            composite_score,
+            original_lang,
+            catalog_runtime_min,
+            library,
+        ) = row?;
         library_movies_audited += 1;
 
         let mut flags = Vec::new();
@@ -1027,7 +1044,9 @@ pub fn audit_library_transfers(
             .collect();
         if detected_editions.is_empty()
             && let (Some(f), Some(c)) = (library.file_runtime_min, catalog_runtime_min)
-            && f >= c + 12
+            && f > 0
+            && c > 0
+            && f.saturating_sub(c) >= 12
             && let Some(rec) = guide.recommended_edition.as_deref()
         {
             detected_editions.push(format!("{rec} (by runtime: {f}m vs {c}m)"));
@@ -1238,10 +1257,28 @@ pub fn audit_library_transfers(
                 radarr_url,
                 scryer_url,
             );
-            Ok((imdb_id, tmdb_id, title, year, poster_path, composite_score, original_lang, library))
+            Ok((
+                imdb_id,
+                tmdb_id,
+                title,
+                year,
+                poster_path,
+                composite_score,
+                original_lang,
+                library,
+            ))
         })?;
         for row in oa_rows {
-            let (imdb_id, tmdb_id, title, year, poster_path, composite_score, original_lang, library) = row?;
+            let (
+                imdb_id,
+                tmdb_id,
+                title,
+                year,
+                poster_path,
+                composite_score,
+                original_lang,
+                library,
+            ) = row?;
             if audited_orig_audio_ids.contains(&imdb_id) {
                 continue;
             }
@@ -1353,7 +1390,15 @@ pub fn audit_library_transfers(
                 radarr_url,
                 scryer_url,
             );
-            Ok((imdb_id, tmdb_id, title, year, poster_path, composite_score, library))
+            Ok((
+                imdb_id,
+                tmdb_id,
+                title,
+                year,
+                poster_path,
+                composite_score,
+                library,
+            ))
         })?;
         for row in hd_rows {
             let (imdb_id, tmdb_id, title, year, poster_path, composite_score, library) = row?;
@@ -1366,9 +1411,7 @@ pub fn audit_library_transfers(
                 .as_deref()
                 .or(library.resolution.as_deref())
                 .unwrap_or("Non-HD");
-            let note = format!(
-                "Owned below Full HD ({qual_label}) — upgrade to 1080p or 4K"
-            );
+            let note = format!("Owned below Full HD ({qual_label}) — upgrade to 1080p or 4K");
             if let Some(existing) = items.iter_mut().find(|it| it.imdb_id == imdb_id) {
                 if !existing.flags.contains(&AuditFlagKind::BelowHd) {
                     existing.flags.push(AuditFlagKind::BelowHd);
@@ -1653,9 +1696,9 @@ pub fn audit_library_transfers(
                 _ if is_4k_file && composite_score.is_some_and(|s| s < 68.0) => {
                     Some("Large 4K file with low composite score (< 68)".to_string())
                 }
-                _ if is_4k_file && library.watched => {
-                    Some("Already watched 4K file (reclaimable if not a rewatch favorite)".to_string())
-                }
+                _ if is_4k_file && library.watched => Some(
+                    "Already watched 4K file (reclaimable if not a rewatch favorite)".to_string(),
+                ),
                 _ => None,
             };
             let target_1080p = match tier {
@@ -1913,9 +1956,7 @@ mod tests {
             vec![EditionKind::DirectorsCut]
         );
         // Must NOT falsely detect DC from movie title words like "DC Comics" or "Washington DC"
-        assert!(
-            parse_edition_tokens(None, Some("Washington.DC.2020.1080p.BluRay.mkv")).is_empty()
-        );
+        assert!(parse_edition_tokens(None, Some("Washington.DC.2020.1080p.BluRay.mkv")).is_empty());
         assert_eq!(
             parse_edition_tokens(None, Some("Donnie.Darko.2001.Theatrical.1080p.mkv")),
             vec![EditionKind::Theatrical]
@@ -2129,28 +2170,52 @@ mod tests {
         assert_eq!(audit.disk_hogs[0].imdb_id, "tt0103064");
         assert!(audit.disk_hogs[0].can_downgrade_profile);
 
-        let lit = audit.items.iter().find(|i| i.imdb_id == "tt0335266").unwrap();
+        let lit = audit
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt0335266")
+            .unwrap();
         assert!(lit.flags.contains(&AuditFlagKind::NoOfficial4k));
         assert_eq!(lit.recommended_profile_id.as_deref(), Some("4"));
         assert_eq!(lit.estimated_savings_bytes, 26 * gib);
 
-        let sb = audit.items.iter().find(|i| i.imdb_id == "tt0829482").unwrap();
+        let sb = audit
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt0829482")
+            .unwrap();
         assert!(sb.flags.contains(&AuditFlagKind::SpaceSaver));
         assert_eq!(sb.estimated_savings_bytes, 34 * gib);
 
-        let t2 = audit.items.iter().find(|i| i.imdb_id == "tt0103064").unwrap();
+        let t2 = audit
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt0103064")
+            .unwrap();
         assert!(t2.flags.contains(&AuditFlagKind::Botched4k));
         assert!(t2.can_switch_profile);
         assert_eq!(t2.recommended_profile_id.as_deref(), Some("4"));
         assert_eq!(t2.recommended_profile_name.as_deref(), Some("HD-1080p"));
 
-        let koh = audit.items.iter().find(|i| i.imdb_id == "tt0320661").unwrap();
+        let koh = audit
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt0320661")
+            .unwrap();
         assert!(koh.flags.contains(&AuditFlagKind::EditionMismatch));
 
-        let dd = audit.items.iter().find(|i| i.imdb_id == "tt0246578").unwrap();
+        let dd = audit
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt0246578")
+            .unwrap();
         assert!(dd.flags.contains(&AuditFlagKind::EditionMismatch));
 
-        let space = audit.items.iter().find(|i| i.imdb_id == "tt0062622").unwrap();
+        let space = audit
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt0062622")
+            .unwrap();
         assert!(space.flags.contains(&AuditFlagKind::UpgradeWorthy));
         assert!(space.can_switch_profile);
         assert_eq!(space.recommended_profile_id.as_deref(), Some("6"));
@@ -2251,13 +2316,20 @@ mod tests {
         assert_eq!(audit.recent_events.len(), 1);
         assert_eq!(audit.recent_events[0].imdb_id, "tt1856101");
         assert_eq!(audit.audio_or_hdr_note_count, 1);
-        let br = audit.items.iter().find(|i| i.imdb_id == "tt1856101").unwrap();
+        let br = audit
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt1856101")
+            .unwrap();
         let note_flags = br
             .flags
             .iter()
             .filter(|f| **f == AuditFlagKind::AudioOrHdrNote)
             .count();
-        assert_eq!(note_flags, 1, "AudioOrHdrNote flag must not be pushed twice");
+        assert_eq!(
+            note_flags, 1,
+            "AudioOrHdrNote flag must not be pushed twice"
+        );
     }
 
     #[test]
@@ -2332,7 +2404,11 @@ mod tests {
         names.insert("8".into(), "UHD Remux".into());
 
         let audit = audit_library_transfers(&db, &mappings, &names, None, None, None).unwrap();
-        let hog = audit.disk_hogs.iter().find(|h| h.imdb_id == "tt0047478").unwrap();
+        let hog = audit
+            .disk_hogs
+            .iter()
+            .find(|h| h.imdb_id == "tt0047478")
+            .unwrap();
         assert_eq!(hog.recommended_action, "keep_4k_encode");
         assert_eq!(hog.recommended_profile_id.as_deref(), Some("6"));
         assert_eq!(hog.recommended_profile_name.as_deref(), Some("4K Standard"));
@@ -2392,9 +2468,16 @@ mod tests {
         names.insert("6".into(), "Ultra-HD".into());
 
         let audit = audit_library_transfers(&db, &mappings, &names, None, None, None).unwrap();
-        assert_eq!(audit.botched_4k_count, 0, "file on disk is already 1080p OK");
+        assert_eq!(
+            audit.botched_4k_count, 0,
+            "file on disk is already 1080p OK"
+        );
         assert_eq!(audit.wrong_profile_count, 1);
-        let kk = audit.items.iter().find(|i| i.imdb_id == "tt0360717").unwrap();
+        let kk = audit
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt0360717")
+            .unwrap();
         assert!(kk.flags.contains(&AuditFlagKind::WrongProfile));
         assert!(!kk.flags.contains(&AuditFlagKind::Botched4k));
         assert_eq!(kk.estimated_savings_bytes, 0);
@@ -2477,13 +2560,22 @@ mod tests {
             reference_4k_profile_id: Some("7".into()),
             ..Default::default()
         };
-        assert_eq!(m.profile_for_tier(VideoTier::FourKBotchedStay1080p), Some("4"));
-        assert_eq!(m.profile_for_tier(VideoTier::NoOfficial4kStay1080p), Some("4"));
+        assert_eq!(
+            m.profile_for_tier(VideoTier::FourKBotchedStay1080p),
+            Some("4")
+        );
+        assert_eq!(
+            m.profile_for_tier(VideoTier::NoOfficial4kStay1080p),
+            Some("4")
+        );
         assert_eq!(m.profile_for_tier(VideoTier::Hd1080pBestAvailable), None);
         assert_eq!(m.profile_for_tier(VideoTier::Hd1080pSpaceSaver), None);
         assert_eq!(m.profile_for_tier(VideoTier::FourKReference), Some("7"));
         assert_eq!(m.profile_for_tier(VideoTier::FourKWorthIt), Some("7"));
-        assert_eq!(m.profile_for_tier(VideoTier::Upscale2kDiGreatHdr), Some("7"));
+        assert_eq!(
+            m.profile_for_tier(VideoTier::Upscale2kDiGreatHdr),
+            Some("7")
+        );
     }
 
     #[test]
@@ -2495,11 +2587,364 @@ mod tests {
             quality_rank: rank,
             ..Default::default()
         };
-        assert!(is_below_full_hd(&mk(true, Some("720p"), Some("Bluray-720p"), 30)));
+        assert!(is_below_full_hd(&mk(
+            true,
+            Some("720p"),
+            Some("Bluray-720p"),
+            30
+        )));
         assert!(is_below_full_hd(&mk(true, Some("480p"), Some("DVD"), 10)));
         assert!(is_below_full_hd(&mk(true, None, Some("WEBRip-720p"), 20)));
-        assert!(!is_below_full_hd(&mk(true, Some("1080p"), Some("Bluray-1080p"), 60)));
-        assert!(!is_below_full_hd(&mk(true, Some("2160p"), Some("Remux-2160p"), 100)));
-        assert!(!is_below_full_hd(&mk(false, Some("720p"), Some("Bluray-720p"), 30)));
+        assert!(!is_below_full_hd(&mk(
+            true,
+            Some("1080p"),
+            Some("Bluray-1080p"),
+            60
+        )));
+        assert!(!is_below_full_hd(&mk(
+            true,
+            Some("2160p"),
+            Some("Remux-2160p"),
+            100
+        )));
+        assert!(!is_below_full_hd(&mk(
+            false,
+            Some("720p"),
+            Some("Bluray-720p"),
+            30
+        )));
+    }
+
+    #[test]
+    fn audit_detects_missing_original_audio_below_hd_and_sync_drift_across_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("audit_extra.db")).unwrap();
+        let scoring = crate::engine::scoring::ScoringConfig::default();
+
+        db.bulk_upsert_imdb_movies(
+            &[
+                ImdbMovieInput {
+                    imdb_id: "tt0245429".into(),
+                    title: "Spirited Away".into(),
+                    original_title: None,
+                    year: Some(2001),
+                    runtime_min: Some(125),
+                    genres: vec!["Animation".into()],
+                    imdb_rating: 8.6,
+                    imdb_votes: 850_000,
+                },
+                ImdbMovieInput {
+                    imdb_id: "tt9000001".into(),
+                    title: "Uncataloged Foreign Dub".into(),
+                    original_title: None,
+                    year: Some(2015),
+                    runtime_min: Some(110),
+                    genres: vec!["Drama".into()],
+                    imdb_rating: 7.5,
+                    imdb_votes: 12_000,
+                },
+                ImdbMovieInput {
+                    imdb_id: "tt9000002".into(),
+                    title: "Old 720p Rip".into(),
+                    original_title: None,
+                    year: Some(1998),
+                    runtime_min: Some(100),
+                    genres: vec!["Drama".into()],
+                    imdb_rating: 6.2,
+                    imdb_votes: 8_000,
+                },
+                ImdbMovieInput {
+                    imdb_id: "tt9000003".into(),
+                    title: "Untracked In Jellyfin".into(),
+                    original_title: None,
+                    year: Some(2010),
+                    runtime_min: Some(95),
+                    genres: vec!["Comedy".into()],
+                    imdb_rating: 7.0,
+                    imdb_votes: 20_000,
+                },
+            ],
+            &scoring,
+        )
+        .unwrap();
+
+        // Mark non-English original_lang so accidental English-only dub triggers OriginalAudioMissing
+        db.conn()
+            .unwrap()
+            .execute(
+                "UPDATE movies SET original_lang = 'ja' WHERE imdb_id IN ('tt0245429', 'tt9000001')",
+                [],
+            )
+            .unwrap();
+
+        db.sync_arr_library(
+            "radarr",
+            &[
+                ArrLibraryItem {
+                    imdb_id: Some("tt9000001".into()),
+                    tmdb_id: Some(900_001),
+                    arr_id: "101".into(),
+                    monitored: true,
+                    has_file: true,
+                    resolution: Some("720p".into()),
+                    quality_name: Some("Bluray-720p".into()),
+                    quality_rank: 30,
+                    quality_profile_id: Some("1".into()),
+                    quality_profile_name: Some("HD-1080p".into()),
+                    audio_languages: vec!["en".into()],
+                    subtitle_languages: vec![],
+                    size_on_disk_bytes: Some(5_000_000_000),
+                    is_available: Some(true),
+                    ..Default::default()
+                },
+                ArrLibraryItem {
+                    imdb_id: Some("tt9000002".into()),
+                    tmdb_id: Some(900_002),
+                    arr_id: "102".into(),
+                    monitored: true,
+                    has_file: true,
+                    resolution: Some("480p".into()),
+                    quality_name: Some("DVD".into()),
+                    quality_rank: 10,
+                    quality_profile_id: Some("1".into()),
+                    quality_profile_name: Some("HD-1080p".into()),
+                    audio_languages: vec!["en".into()],
+                    subtitle_languages: vec!["en".into()],
+                    size_on_disk_bytes: Some(2_000_000_000),
+                    is_available: Some(true),
+                    ..Default::default()
+                },
+            ],
+        )
+        .unwrap();
+
+        // Sync Jellyfin with ONLY tt9000003 (untracked in *arr), leaving tt9000001/2 missing in Jellyfin
+        db.sync_jellyfin_library(&[crate::connectors::JellyfinMovieState {
+            imdb_id: Some("tt9000003".into()),
+            tmdb_id: None,
+            jellyfin_id: "jf-9000003".into(),
+            watched: true,
+            play_count: 1,
+            favorite: false,
+            tags: vec![],
+        }])
+        .unwrap();
+
+        let mappings = TransferProfileMappings::default();
+        let profiles = HashMap::new();
+        let report = audit_library_transfers(
+            &db,
+            &mappings,
+            &profiles,
+            Some("http://jf.local"),
+            Some("http://radarr.local"),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(report.original_audio_missing_count, 1);
+        assert_eq!(report.below_hd_count, 2);
+        assert_eq!(report.sync_drift_arr_missing_jf_count, 2);
+        assert_eq!(report.sync_drift_jf_untracked_arr_count, 1);
+
+        let dub_item = report
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt9000001")
+            .expect("expected foreign dub item in audit");
+        assert!(
+            dub_item
+                .flags
+                .contains(&AuditFlagKind::OriginalAudioMissing)
+        );
+        assert!(dub_item.flags.contains(&AuditFlagKind::BelowHd));
+
+        let sd_item = report
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt9000002")
+            .expect("expected DVD item in audit");
+        assert!(sd_item.flags.contains(&AuditFlagKind::BelowHd));
+    }
+
+    #[test]
+    fn audit_handles_extreme_i32_catalog_runtime_without_overflow() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("rt_overflow.db")).unwrap();
+        let scoring = crate::engine::scoring::ScoringConfig::default();
+        db.bulk_upsert_imdb_movies(
+            &[ImdbMovieInput {
+                imdb_id: "tt0103064".into(),
+                title: "Terminator 2: Judgment Day".into(),
+                original_title: None,
+                year: Some(1991),
+                runtime_min: Some(i32::MAX),
+                genres: vec!["Action".into()],
+                imdb_rating: 8.6,
+                imdb_votes: 1_200_000,
+            }],
+            &scoring,
+        )
+        .unwrap();
+        db.sync_arr_library(
+            "radarr",
+            &[ArrLibraryItem {
+                imdb_id: Some("tt0103064".into()),
+                tmdb_id: Some(280),
+                arr_id: "1".into(),
+                monitored: true,
+                has_file: true,
+                resolution: Some("1080p".into()),
+                quality_name: Some("Bluray-1080p".into()),
+                quality_rank: 60,
+                file_runtime_min: Some(153),
+                relative_path: Some("Terminator 2 (1991).mkv".into()),
+                is_available: Some(true),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+
+        let report = audit_library_transfers(
+            &db,
+            &TransferProfileMappings::default(),
+            &HashMap::new(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(report.total_owned_movies, 1);
+    }
+
+    #[test]
+    fn edition_kind_display_names_and_token_parser_cover_all_cut_variants() {
+        let all_kinds = [
+            EditionKind::DirectorsCut,
+            EditionKind::Extended,
+            EditionKind::FinalCut,
+            EditionKind::SpecialEdition,
+            EditionKind::UltimateCut,
+            EditionKind::AssemblyCut,
+            EditionKind::UntitledCut,
+            EditionKind::WholeBloodyAffair,
+            EditionKind::Uncut,
+            EditionKind::Redux,
+            EditionKind::Theatrical,
+            EditionKind::LoveConquersAll,
+            EditionKind::Remake20,
+            EditionKind::RRated,
+            EditionKind::Anniversary20th,
+            EditionKind::Censored,
+            EditionKind::AlternateEnding,
+        ];
+        for k in all_kinds {
+            assert!(!k.display_name().is_empty());
+        }
+
+        let token_cases = [
+            (Some("DC"), None, EditionKind::DirectorsCut),
+            (Some("SE"), None, EditionKind::SpecialEdition),
+            (Some("Untitled"), None, EditionKind::UntitledCut),
+            (
+                None,
+                Some("Brazil.1985.Love.Conquers.All.1080p.mkv"),
+                EditionKind::LoveConquersAll,
+            ),
+            (
+                None,
+                Some("Alien.3.Assembly.Cut.1080p.mkv"),
+                EditionKind::AssemblyCut,
+            ),
+            (
+                None,
+                Some("Blade.Runner.Final.Cut.2160p.mkv"),
+                EditionKind::FinalCut,
+            ),
+            (
+                None,
+                Some("Watchmen.Ultimate.Cut.2160p.mkv"),
+                EditionKind::UltimateCut,
+            ),
+            (
+                None,
+                Some("Apocalypse.Now.Redux.1080p.mkv"),
+                EditionKind::Redux,
+            ),
+            (
+                None,
+                Some("The.Hateful.Eight.Roadshow.1080p.mkv"),
+                EditionKind::Extended,
+            ),
+            (
+                None,
+                Some("Gravity.Diamond.Luxe.1080p.mkv"),
+                EditionKind::SpecialEdition,
+            ),
+            (None, Some("Robocop.Uncut.2160p.mkv"), EditionKind::Uncut),
+            (
+                None,
+                Some("Movie.20th.Anniversary.1080p.mkv"),
+                EditionKind::Anniversary20th,
+            ),
+            (None, Some("Movie.R.Rated.1080p.mkv"), EditionKind::RRated),
+            (
+                None,
+                Some("Kill.Bill.Whole.Bloody.Affair.1080p.mkv"),
+                EditionKind::WholeBloodyAffair,
+            ),
+            (
+                None,
+                Some("Movie.Theatrical.1080p.mkv"),
+                EditionKind::Theatrical,
+            ),
+        ];
+        for (ed, path, expected) in token_cases {
+            let detected = parse_edition_tokens(ed, path);
+            assert!(
+                detected.contains(&expected),
+                "expected {expected:?} from ed={ed:?} path={path:?}, got {detected:?}"
+            );
+        }
+
+        assert_eq!(
+            normalize_edition_label("Director's Cut"),
+            Some(EditionKind::DirectorsCut)
+        );
+        assert_eq!(
+            normalize_edition_label("Final Cut"),
+            Some(EditionKind::FinalCut)
+        );
+        assert_eq!(
+            normalize_edition_label("Extended"),
+            Some(EditionKind::Extended)
+        );
+        assert_eq!(
+            normalize_edition_label("Special Edition"),
+            Some(EditionKind::SpecialEdition)
+        );
+        assert_eq!(
+            normalize_edition_label("Ultimate Cut"),
+            Some(EditionKind::UltimateCut)
+        );
+        assert_eq!(
+            normalize_edition_label("Assembly Cut"),
+            Some(EditionKind::AssemblyCut)
+        );
+        assert_eq!(
+            normalize_edition_label("Untitled Cut"),
+            Some(EditionKind::UntitledCut)
+        );
+        assert_eq!(
+            normalize_edition_label("The Whole Bloody Affair"),
+            Some(EditionKind::WholeBloodyAffair)
+        );
+        assert_eq!(normalize_edition_label("Uncut"), Some(EditionKind::Uncut));
+        assert_eq!(normalize_edition_label("Redux"), Some(EditionKind::Redux));
+        assert_eq!(
+            normalize_edition_label("Theatrical"),
+            Some(EditionKind::Theatrical)
+        );
+        assert_eq!(normalize_edition_label("Unknown Random Cut"), None);
     }
 }

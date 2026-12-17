@@ -118,23 +118,16 @@ pub async fn browse_transfers(
     let db = state.db.clone();
     let cfg = state.config();
     let jf_url = cfg.jellyfin.effective_public_url();
-    let radarr_url = cfg
-        .radarr
-        .is_configured()
-        .then(|| cfg.radarr.url.clone());
-    let scryer_url = cfg
-        .scryer
-        .is_configured()
-        .then(|| cfg.scryer.url.clone());
+    let radarr_url = cfg.radarr.is_configured().then(|| cfg.radarr.url.clone());
+    let scryer_url = cfg.scryer.is_configured().then(|| cfg.scryer.url.clone());
     let mappings = cfg.transfers.profile_mappings.clone();
     let profile_names = state.radarr_profile_names().await;
 
-    let mut items = tokio::task::spawn_blocking(move || {
-        db.browse_transfer_guides(&filter, jf_url.as_deref())
-    })
-    .await
-    .map_err(|e| ApiError::internal(anyhow::anyhow!("browse transfers task failed: {e}")))?
-    .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let mut items =
+        tokio::task::spawn_blocking(move || db.browse_transfer_guides(&filter, jf_url.as_deref()))
+            .await
+            .map_err(|e| ApiError::internal(anyhow::anyhow!("browse transfers task failed: {e}")))?
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
 
     for item in &mut items {
         let rec_id = mappings
@@ -189,14 +182,8 @@ pub async fn audit_transfers(
     let db = state.db.clone();
     let mappings = cfg.transfers.profile_mappings.clone();
     let jf_url = cfg.jellyfin.effective_public_url();
-    let radarr_url = cfg
-        .radarr
-        .is_configured()
-        .then(|| cfg.radarr.url.clone());
-    let scryer_url = cfg
-        .scryer
-        .is_configured()
-        .then(|| cfg.scryer.url.clone());
+    let radarr_url = cfg.radarr.is_configured().then(|| cfg.radarr.url.clone());
+    let scryer_url = cfg.scryer.is_configured().then(|| cfg.scryer.url.clone());
 
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     mappings.botched_4k_profile_id.hash(&mut hasher);
@@ -280,11 +267,12 @@ pub async fn sync_transfers(
 
     let override_path = local_override_path(&state.config_path);
     let db_local = state.db.clone();
-    let mut summary = tokio::task::spawn_blocking(move || {
-        db_local.sync_bundled_transfers(Some(&override_path))
-    })
-    .await
-    .map_err(|e| ApiError::internal(anyhow::anyhow!("bundled transfer sync failed: {e}")))??;
+    let mut summary =
+        tokio::task::spawn_blocking(move || db_local.sync_bundled_transfers(Some(&override_path)))
+            .await
+            .map_err(|e| {
+                ApiError::internal(anyhow::anyhow!("bundled transfer sync failed: {e}"))
+            })??;
 
     if let Some(url) = effective_remote {
         let (_, text) = fetch_public_text_bounded(&url, MAX_REMOTE_TRANSFERS_BYTES)
@@ -295,19 +283,21 @@ pub async fn sync_transfers(
             })?;
 
         let db_rem = state.db.clone();
-        let (remote_loaded, total_in_db) = tokio::task::spawn_blocking(move || -> Result<(usize, usize), ApiError> {
-            let entries = parse_transfer_json(&text)
-                .map_err(|e| ApiError::bad_request(format!("Invalid remote transfers JSON: {e}")))?;
-            let loaded = db_rem
-                .upsert_transfer_guides(&entries, "remote")
-                .map_err(ApiError::internal)?;
-            let total = db_rem
-                .count_transfer_guides()
-                .map_err(ApiError::internal)?;
-            Ok((loaded, total))
-        })
-        .await
-        .map_err(|e| ApiError::internal(anyhow::anyhow!("remote transfer save failed: {e}")))??;
+        let (remote_loaded, total_in_db) =
+            tokio::task::spawn_blocking(move || -> Result<(usize, usize), ApiError> {
+                let entries = parse_transfer_json(&text).map_err(|e| {
+                    ApiError::bad_request(format!("Invalid remote transfers JSON: {e}"))
+                })?;
+                let loaded = db_rem
+                    .upsert_transfer_guides(&entries, "remote")
+                    .map_err(ApiError::internal)?;
+                let total = db_rem.count_transfer_guides().map_err(ApiError::internal)?;
+                Ok((loaded, total))
+            })
+            .await
+            .map_err(|e| {
+                ApiError::internal(anyhow::anyhow!("remote transfer save failed: {e}"))
+            })??;
 
         summary.remote_loaded = remote_loaded;
         summary.total_in_db = total_in_db;
@@ -334,7 +324,7 @@ pub async fn apply_quality_profile(
     let known_profile_names = state.radarr_profile_names().await;
 
     // Validate all inputs & connector targets up front before dry-run or live writes
-    let mut validated = Vec::with_capacity(payload.items.len());
+    let mut validated = Vec::new();
     for item in payload.items {
         let imdb_id = parse_valid_imdb_id(&item.imdb_id)
             .ok_or_else(|| ApiError::bad_request("invalid imdb_id format"))?;
@@ -373,15 +363,17 @@ pub async fn apply_quality_profile(
     if !payload.confirm {
         let results = validated
             .into_iter()
-            .map(|(imdb_id, arr_id, profile_id, profile_name, _, _)| ApplyProfileItemResult {
-                imdb_id,
-                arr_id,
-                profile_id,
-                profile_name,
-                applied: false,
-                file_deleted: false,
-                error: None,
-            })
+            .map(
+                |(imdb_id, arr_id, profile_id, profile_name, _, _)| ApplyProfileItemResult {
+                    imdb_id,
+                    arr_id,
+                    profile_id,
+                    profile_name,
+                    applied: false,
+                    file_deleted: false,
+                    error: None,
+                },
+            )
             .collect();
         return Ok(Json(ApplyProfileResponse {
             dry_run: true,
@@ -484,7 +476,10 @@ pub async fn apply_quality_profile(
                     profile_name,
                     applied: false,
                     file_deleted: false,
-                    error: Some("Failed to update profile in *arr (check connector & server logs)".to_string()),
+                    error: Some(
+                        "Failed to update profile in *arr (check connector & server logs)"
+                            .to_string(),
+                    ),
                 });
             }
         }
@@ -601,7 +596,7 @@ pub async fn set_monitored_batch(
         )));
     }
 
-    let mut validated = Vec::with_capacity(payload.items.len());
+    let mut validated = Vec::new();
     for item in payload.items {
         let imdb_id = parse_valid_imdb_id(&item.imdb_id)
             .ok_or_else(|| ApiError::bad_request("invalid imdb_id format"))?;
@@ -907,8 +902,7 @@ pub async fn list_interactive_releases(
                 && rec_kinds.iter().any(|rk| detected.contains(rk))
             {
                 "recommended".to_string()
-            } else if !avoid_kinds.is_empty()
-                && avoid_kinds.iter().any(|ak| detected.contains(ak))
+            } else if !avoid_kinds.is_empty() && avoid_kinds.iter().any(|ak| detected.contains(ak))
             {
                 "avoided".to_string()
             } else if !rec_kinds.is_empty()
@@ -924,7 +918,10 @@ pub async fn list_interactive_releases(
             let is_4k = is_4k_resolution(rel.resolution.as_deref())
                 || is_4k_resolution(Some(&rel.quality_name));
             let is_1080 = !is_4k
-                && (rel.resolution.as_deref().is_some_and(|r| r.contains("1080"))
+                && (rel
+                    .resolution
+                    .as_deref()
+                    .is_some_and(|r| r.contains("1080"))
                     || rel.quality_name.to_ascii_lowercase().contains("1080"));
             let tier_match = match video_tier {
                 Some(
@@ -1104,7 +1101,9 @@ pub async fn rescan_library_movies(
                         db.sync_arr_library_subset(source, &fetched)
                     })
                     .await
-                    .map_err(|e| ApiError::internal(anyhow::anyhow!("rescan DB task failed: {e}")))??;
+                    .map_err(|e| {
+                        ApiError::internal(anyhow::anyhow!("rescan DB task failed: {e}"))
+                    })??;
                     refreshed += summary.synced_count;
                 }
             }

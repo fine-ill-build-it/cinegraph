@@ -52,13 +52,14 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          components: clippy
+          components: clippy, rustfmt
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - name: Clippy, tests & POSIX shell lint
+      - name: Format, Clippy, tests & POSIX shell lint
         run: |
+          cargo fmt --all -- --check
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
           sh -n scripts/*.sh
@@ -336,16 +337,20 @@ jobs:
           key: release-${{ matrix.target }}
 
       - name: Build release binary
+        env:
+          RUSTFLAGS: "-C relocation-model=pic -C link-arg=-Wl,-z,relro,-z,now"
         run: cargo build --release --locked
 
-      - name: Package tarball and checksum
+      - name: Package deterministic tarball and checksum
         env:
           TARGET: ${{ matrix.target }}
         run: |
+          set -eu
+          SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)
           mkdir -p dist-release
           cp target/release/cinegraph dist-release/cinegraph
           chmod 0755 dist-release/cinegraph
-          tar -C dist-release -czf "dist-release/cinegraph-${TARGET}.tar.gz" cinegraph
+          tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner -C dist-release -cf - cinegraph | gzip -n > "dist-release/cinegraph-${TARGET}.tar.gz"
           rm -f dist-release/cinegraph
           (cd dist-release && sha256sum "cinegraph-${TARGET}.tar.gz" > "cinegraph-${TARGET}.tar.gz.sha256")
 

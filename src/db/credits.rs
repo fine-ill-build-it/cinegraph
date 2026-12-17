@@ -400,7 +400,10 @@ impl Database {
     /// Returns ALL movies in the user's library (Radarr/Scryer/Jellyfin) that still need TMDB enrichment,
     /// up to `limit` (max 10,000). Films already enriched or stamped not-found are excluded so unmatchable
     /// or recommendation-less titles never trigger infinite retry waves.
-    pub fn list_library_movies_needing_tmdb(&self, limit: usize) -> Result<Vec<(String, Option<i64>)>> {
+    pub fn list_library_movies_needing_tmdb(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<(String, Option<i64>)>> {
         let conn = self.conn()?;
         let bounded = i64::try_from(limit).unwrap_or(5000).clamp(1, 10_000);
         let mut stmt = conn.prepare(

@@ -312,7 +312,10 @@ pub fn normalize_audio_format(
     relative_path: Option<&str>,
 ) -> Option<String> {
     let codec = audio_codec.unwrap_or("").trim().to_ascii_lowercase();
-    let extra = additional_features.unwrap_or("").trim().to_ascii_lowercase();
+    let extra = additional_features
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     let combined = format!("{codec} {extra}");
 
     if combined.contains("atmos") {
@@ -324,7 +327,10 @@ pub fn normalize_audio_format(
     if combined.contains("truehd") {
         return Some("TrueHD".to_string());
     }
-    if combined.contains("dts-hd ma") || combined.contains("dts-hd.ma") || combined.contains("dtshd") {
+    if combined.contains("dts-hd ma")
+        || combined.contains("dts-hd.ma")
+        || combined.contains("dtshd")
+    {
         return Some("DTS-HD MA".to_string());
     }
     if combined.contains("dts") {
@@ -503,9 +509,7 @@ pub fn build_arr_web_url(
         }
         Some("scryer") => {
             let raw_base = valid_base(scryer_url)?;
-            let base = raw_base
-                .strip_suffix("/graphql")
-                .unwrap_or(&raw_base);
+            let base = raw_base.strip_suffix("/graphql").unwrap_or(&raw_base);
             if let Some(aid) = arr_id.map(str::trim).filter(|s| !s.is_empty()) {
                 let encoded = encode_uri_component(aid);
                 Some(format!("{base}/movies/{encoded}"))
@@ -650,6 +654,139 @@ mod tests {
                 None,
             )
             .is_none()
+        );
+    }
+
+    #[test]
+    fn language_iso_normalizer_and_quality_rank_cover_all_world_languages_and_tiers() {
+        let cases = [
+            ("english", Some("en")),
+            ("japanese", Some("ja")),
+            ("french", Some("fr")),
+            ("german", Some("de")),
+            ("spanish", Some("es")),
+            ("italian", Some("it")),
+            ("korean", Some("ko")),
+            ("mandarin", Some("zh")),
+            ("cn", Some("zh")),
+            ("russian", Some("ru")),
+            ("portuguese", Some("pt")),
+            ("swedish", Some("sv")),
+            ("danish", Some("da")),
+            ("norwegian", Some("no")),
+            ("finnish", Some("fi")),
+            ("icelandic", Some("is")),
+            ("polish", Some("pl")),
+            ("dutch", Some("nl")),
+            ("hindi", Some("hi")),
+            ("tamil", Some("ta")),
+            ("telugu", Some("te")),
+            ("malayalam", Some("ml")),
+            ("bengali", Some("bn")),
+            ("arabic", Some("ar")),
+            ("turkish", Some("tr")),
+            ("thai", Some("th")),
+            ("farsi", Some("fa")),
+            ("czech", Some("cs")),
+            ("slovak", Some("sk")),
+            ("hungarian", Some("hu")),
+            ("greek", Some("el")),
+            ("hebrew", Some("he")),
+            ("indonesian", Some("id")),
+            ("vietnamese", Some("vi")),
+            ("ukrainian", Some("uk")),
+            ("romanian", Some("ro")),
+            ("bulgarian", Some("bg")),
+            ("croatian", Some("hr")),
+            ("serbian", Some("sr")),
+            ("bosnian", Some("bs")),
+            ("slovenian", Some("sl")),
+            ("estonian", Some("et")),
+            ("latvian", Some("lv")),
+            ("lithuanian", Some("lt")),
+            ("catalan", Some("ca")),
+            ("basque", Some("eu")),
+            ("galician", Some("gl")),
+            ("filipino", Some("tl")),
+            ("malay", Some("ms")),
+            ("urdu", Some("ur")),
+            ("afrikaans", Some("af")),
+            ("latin", Some("la")),
+            ("und", None),
+            ("xyz_unknown", None),
+        ];
+        for (raw, expected) in cases {
+            assert_eq!(map_language_token_to_iso639_1(raw), expected, "token={raw}");
+        }
+
+        // Exercise remaining compute_quality_rank tiers & HDR/audio tokens
+        assert_eq!(
+            compute_quality_rank(Some("WEBRip-2160p"), Some("2160p")),
+            75
+        );
+        assert_eq!(compute_quality_rank(Some("HDTV-2160p"), Some("2160p")), 70);
+        assert_eq!(
+            compute_quality_rank(Some("WEBRip-1080p"), Some("1080p")),
+            45
+        );
+        assert_eq!(compute_quality_rank(Some("HDTV-1080p"), Some("1080p")), 40);
+        assert_eq!(compute_quality_rank(Some("WEBDL-720p"), Some("720p")), 25);
+        assert_eq!(compute_quality_rank(Some("WEBRip-720p"), Some("720p")), 20);
+        assert_eq!(compute_quality_rank(Some("HDTV-720p"), Some("720p")), 15);
+        assert_eq!(compute_quality_rank(Some("SDTV"), Some("480p")), 10);
+        assert_eq!(compute_quality_rank(None, Some("2160p")), 85);
+        assert_eq!(compute_quality_rank(None, Some("1080p")), 55);
+        assert_eq!(compute_quality_rank(None, Some("720p")), 15);
+        assert_eq!(compute_quality_rank(None, Some("480p")), 10);
+        assert_eq!(compute_quality_rank(None, None), 0);
+
+        assert_eq!(
+            normalize_hdr_format(Some("HDR10Plus"), None, None).as_deref(),
+            Some("HDR10+")
+        );
+        assert_eq!(
+            normalize_hdr_format(Some("HLG"), None, None).as_deref(),
+            Some("HLG")
+        );
+        assert_eq!(
+            normalize_hdr_format(None, None, Some("Movie.2160p.DV.mkv")).as_deref(),
+            Some("DV")
+        );
+        assert_eq!(
+            normalize_hdr_format(None, None, Some("Movie.2160p.HDR10.mkv")).as_deref(),
+            Some("HDR10")
+        );
+        assert_eq!(
+            normalize_hdr_format(None, Some("SDR"), None).as_deref(),
+            Some("SDR")
+        );
+        assert_eq!(
+            normalize_audio_format(Some("TrueHD"), None, None).as_deref(),
+            Some("TrueHD")
+        );
+        assert_eq!(
+            normalize_audio_format(Some("DTS-HD MA"), None, None).as_deref(),
+            Some("DTS-HD MA")
+        );
+        assert_eq!(
+            normalize_audio_format(Some("DTS:X"), None, None).as_deref(),
+            Some("DTS:X")
+        );
+        assert_eq!(
+            normalize_audio_format(Some("EAC3"), None, None).as_deref(),
+            Some("EAC3")
+        );
+        assert_eq!(
+            normalize_audio_format(Some("AC3"), None, None).as_deref(),
+            Some("AC3")
+        );
+        assert_eq!(
+            normalize_audio_format(Some("AAC"), None, None).as_deref(),
+            Some("AAC")
+        );
+        assert_eq!(
+            normalize_audio_format(Some("FLAC"), None, None).as_deref(),
+            Some("FLAC")
         );
     }
 }

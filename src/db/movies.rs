@@ -145,17 +145,15 @@ impl LibraryInfo {
         } else {
             None
         };
-        let jellyfin_url = raw_media_url
-            .filter(|u| is_valid_http_url(u))
-            .or_else(|| {
-                if media_source.as_deref() == Some("jellyfin") {
-                    jellyfin_id
-                        .as_deref()
-                        .and_then(|id| build_jellyfin_url(jellyfin_public_url, id))
-                } else {
-                    None
-                }
-            });
+        let jellyfin_url = raw_media_url.filter(|u| is_valid_http_url(u)).or_else(|| {
+            if media_source.as_deref() == Some("jellyfin") {
+                jellyfin_id
+                    .as_deref()
+                    .and_then(|id| build_jellyfin_url(jellyfin_public_url, id))
+            } else {
+                None
+            }
+        });
         let tags_json: String = row.get(col + 11)?;
         let quality_profile_id: Option<String> = row.get("quality_profile_id").ok().flatten();
         let quality_profile_name: Option<String> = row.get("quality_profile_name").ok().flatten();
@@ -239,17 +237,7 @@ pub fn build_jellyfin_url(base_opt: Option<&str>, item_id: &str) -> Option<Strin
     if !is_valid_http_url(base) || item_id.trim().is_empty() {
         return None;
     }
-    let encoded_id: String = item_id
-        .trim()
-        .bytes()
-        .flat_map(|b| {
-            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-                vec![b as char]
-            } else {
-                format!("%{b:02X}").chars().collect()
-            }
-        })
-        .collect();
+    let encoded_id = crate::connectors::encode_uri_component(item_id.trim());
     Some(format!("{base}/web/index.html#!/details?id={encoded_id}"))
 }
 
@@ -505,7 +493,9 @@ impl Database {
                 })
                 .collect();
 
-            let tx = conn.transaction().context("failed to begin imdb upsert tx")?;
+            let tx = conn
+                .transaction()
+                .context("failed to begin imdb upsert tx")?;
             {
                 let mut stmt = tx
                     .prepare_cached(
@@ -542,13 +532,16 @@ impl Database {
                     .with_context(|| format!("failed to upsert movie {}", m.imdb_id))?;
                 }
             }
-            tx.commit().context("failed to commit imdb upsert chunk tx")?;
+            tx.commit()
+                .context("failed to commit imdb upsert chunk tx")?;
             bump_guard.dirty = true;
         }
 
         // Recompute composite_score for any enriched rows whose IMDb ratings updated,
         // and rebuild FTS5 keyed by movies.rowid.
-        let tx = conn.transaction().context("failed to begin post-imdb sync tx")?;
+        let tx = conn
+            .transaction()
+            .context("failed to begin post-imdb sync tx")?;
         let update_enriched_sql = format!(
             "UPDATE movies AS m
              SET composite_score = ({recompute_expr})
@@ -560,11 +553,8 @@ impl Database {
         );
         let mut update_params = recompute_params;
         update_params.push(SqlValue::Text(now));
-        tx.execute(
-            &update_enriched_sql,
-            params_from_iter(update_params.iter()),
-        )
-        .context("failed to refresh composite_score for enriched movies")?;
+        tx.execute(&update_enriched_sql, params_from_iter(update_params.iter()))
+            .context("failed to refresh composite_score for enriched movies")?;
 
         rebuild_fts_in_tx(&tx)?;
         let fp = scoring_fingerprint(
@@ -610,7 +600,12 @@ impl Database {
             filter_params.push(SqlValue::Text(fts_query));
         }
 
-        if let Some(genre) = filter.genre.as_deref().map(str::trim).filter(|g| !g.is_empty()) {
+        if let Some(genre) = filter
+            .genre
+            .as_deref()
+            .map(str::trim)
+            .filter(|g| !g.is_empty())
+        {
             where_clauses.push(
                 "EXISTS (SELECT 1 FROM json_each(m.genres_json) WHERE lower(value) = lower(?))"
                     .to_string(),
@@ -658,7 +653,8 @@ impl Database {
             filter_params.push(SqlValue::Real(min_sd));
         }
 
-        let audience_expr = "COALESCE(CAST(m.rt_audience AS REAL), 10.0 * m.imdb_rating, 10.0 * m.tmdb_rating)";
+        let audience_expr =
+            "COALESCE(CAST(m.rt_audience AS REAL), 10.0 * m.imdb_rating, 10.0 * m.tmdb_rating)";
         let critic_expr = "CASE \
             WHEN m.metacritic IS NOT NULL AND m.rt_critic IS NOT NULL THEN (CAST(m.metacritic AS REAL) + CAST(m.rt_critic AS REAL)) / 2.0 \
             ELSE COALESCE(CAST(m.metacritic AS REAL), CAST(m.rt_critic AS REAL), m.critic_mean) \
@@ -688,7 +684,8 @@ impl Database {
             where_clauses.push("(COALESCE(l.in_arr, 0) = 0 AND l.jellyfin_id IS NULL)".to_string());
         }
         if filter.in_library {
-            where_clauses.push("(COALESCE(l.in_arr, 0) = 1 OR l.jellyfin_id IS NOT NULL)".to_string());
+            where_clauses
+                .push("(COALESCE(l.in_arr, 0) = 1 OR l.jellyfin_id IS NOT NULL)".to_string());
         }
         if filter.missing_not_downloading {
             where_clauses.push(
@@ -820,7 +817,11 @@ impl Database {
                         let gem = dyn_score
                             .map(|c| serendipity_gem_score(c, 1.0, *votes, alpha))
                             .unwrap_or(0.0);
-                        ((gem * 10.0).round() / 10.0, (comp * 10.0).round() / 10.0, idx)
+                        (
+                            (gem * 10.0).round() / 10.0,
+                            (comp * 10.0).round() / 10.0,
+                            idx,
+                        )
                     })
                     .collect()
             } else {
@@ -832,13 +833,16 @@ impl Database {
                         let gem = dyn_score
                             .map(|c| serendipity_gem_score(c, 1.0, *votes, alpha))
                             .unwrap_or(0.0);
-                        ((gem * 10.0).round() / 10.0, (comp * 10.0).round() / 10.0, idx)
+                        (
+                            (gem * 10.0).round() / 10.0,
+                            (comp * 10.0).round() / 10.0,
+                            idx,
+                        )
                     })
                     .collect()
             };
 
-            let mut heap: BinaryHeap<TopGemEntry> =
-                BinaryHeap::with_capacity(keep_k.min(4096) + 1);
+            let mut heap: BinaryHeap<TopGemEntry> = BinaryHeap::with_capacity(keep_k.min(4096) + 1);
             for (gem_score, composite_score, idx) in scored_indices {
                 let entry = TopGemEntry {
                     gem_score,

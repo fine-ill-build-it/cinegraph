@@ -72,6 +72,7 @@ pub enum OmdbLookupOutcome {
 
 pub struct OmdbClient {
     http: Client,
+    base_url: String,
     api_key: String,
     rate_limit: Duration,
     recent_refresh_days: i64,
@@ -80,8 +81,14 @@ pub struct OmdbClient {
 
 impl OmdbClient {
     pub fn new(http: Client, cfg: &OmdbConfig) -> Self {
+        Self::with_base_url(http, cfg, OMDB_API_BASE)
+    }
+
+    /// Creates an OMDb client targeting a custom base URL (used in offline mock-server tests).
+    pub fn with_base_url(http: Client, cfg: &OmdbConfig, base_url: impl Into<String>) -> Self {
         Self {
             http,
+            base_url: base_url.into(),
             api_key: cfg.api_key.expose().to_string(),
             rate_limit: Duration::from_millis(if cfg.paid {
                 cfg.rate_limit_ms.clamp(25, 100)
@@ -143,7 +150,7 @@ impl OmdbClient {
         for attempt in 0..MAX_RETRY_ATTEMPTS {
             let resp_res = self
                 .http
-                .get(OMDB_API_BASE)
+                .get(&self.base_url)
                 .query(&[
                     ("i", imdb_id.as_str()),
                     ("apikey", self.api_key.as_str()),
@@ -355,6 +362,7 @@ impl OmdbClient {
 
             let worker = OmdbClient {
                 http: client_http.clone(),
+                base_url: self.base_url.clone(),
                 api_key: client_key.clone(),
                 rate_limit: client_rl,
                 recent_refresh_days: client_days,
@@ -477,11 +485,7 @@ impl OmdbClient {
 
 fn classify_omdb_response(imdb_id: &str, resp: &OmdbResponse) -> OmdbLookupOutcome {
     if resp.response.as_deref() == Some("False") {
-        let err_lower = resp
-            .error
-            .as_deref()
-            .unwrap_or("")
-            .to_ascii_lowercase();
+        let err_lower = resp.error.as_deref().unwrap_or("").to_ascii_lowercase();
         if err_lower.contains("limit") || err_lower.contains("quota") {
             return OmdbLookupOutcome::RateLimited;
         }

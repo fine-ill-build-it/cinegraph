@@ -221,8 +221,7 @@ impl Database {
                     reviews_skipped_unknown_critic += 1;
                     continue;
                 }
-                let exists: bool =
-                    movie_exists.query_row(params![r.imdb_id], |row| row.get(0))?;
+                let exists: bool = movie_exists.query_row(params![r.imdb_id], |row| row.get(0))?;
                 if !exists {
                     reviews_skipped_unknown_movie += 1;
                     continue;
@@ -404,7 +403,10 @@ impl Database {
              LIMIT ?2",
         )?;
 
-        let rows = stmt.query_map(params![min_critic_count.max(1), bounded], decode_outlier_row)?;
+        let rows = stmt.query_map(
+            params![min_critic_count.max(1), bounded],
+            decode_outlier_row,
+        )?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);
@@ -459,7 +461,10 @@ impl Database {
         );
 
         let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(params![min_critic_count.max(1), bounded], decode_outlier_row)?;
+        let rows = stmt.query_map(
+            params![min_critic_count.max(1), bounded],
+            decode_outlier_row,
+        )?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);
@@ -470,7 +475,10 @@ impl Database {
     /// Fallback for the `Watched` calibration pool when a user's watched history predates the
     /// recent ~50-entry Letterboxd RSS diary window: returns unrated watched films ranked by real
     /// critic-vs-audience divergence (RT Critic / Metacritic vs RT Audience / IMDb) and critic overlap.
-    pub fn list_unrated_watched_divergence_movies(&self, limit: usize) -> Result<Vec<OutlierMovieRow>> {
+    pub fn list_unrated_watched_divergence_movies(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<OutlierMovieRow>> {
         let conn = self.conn()?;
         let bounded = i64::try_from(limit).unwrap_or(60).clamp(1, 200);
         let mut stmt = conn.prepare(
@@ -514,7 +522,10 @@ impl Database {
         Ok(out)
     }
 
-    pub fn count_unrated_outliers_by_pool(&self, min_critic_count: i64) -> Result<CalibrationPoolCounts> {
+    pub fn count_unrated_outliers_by_pool(
+        &self,
+        min_critic_count: i64,
+    ) -> Result<CalibrationPoolCounts> {
         let conn = self.conn()?;
         let min_c = min_critic_count.max(2);
         let (watched_critics, library, all): (i64, i64, i64) = conn.query_row(
@@ -805,7 +816,8 @@ fn recompute_critic_and_movie_stats_in_tx(conn: &rusqlite::Connection) -> Result
     let mut by_movie: HashMap<String, Vec<f64>> = HashMap::new();
 
     {
-        let mut stmt = conn.prepare("SELECT critic_id, imdb_id, score_0_100 FROM critic_reviews")?;
+        let mut stmt =
+            conn.prepare("SELECT critic_id, imdb_id, score_0_100 FROM critic_reviews")?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -826,12 +838,7 @@ fn recompute_critic_and_movie_stats_in_tx(conn: &rusqlite::Connection) -> Result
         )?;
         for (cid, scores) in &by_critic {
             let stats = compute_distribution_stats(scores);
-            update_critic.execute(params![
-                scores.len() as i64,
-                stats.mean,
-                stats.stddev,
-                cid,
-            ])?;
+            update_critic.execute(params![scores.len() as i64, stats.mean, stats.stddev, cid,])?;
         }
     }
 

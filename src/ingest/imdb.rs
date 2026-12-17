@@ -5,6 +5,7 @@ use anyhow::{Context, Result, bail};
 use flate2::read::MultiGzDecoder;
 use futures_util::StreamExt;
 use reqwest::Client;
+use rustc_hash::FxHashSet;
 use tokio::sync::mpsc;
 use tracing::info;
 
@@ -112,11 +113,20 @@ fn read_bounded_line<R: BufRead>(
 pub fn parse_ratings_gz<R: Read>(reader: R, min_votes: i64) -> Result<HashMap<String, (f64, i64)>> {
     let decoder = MultiGzDecoder::new(reader).take(MAX_DECOMPRESSED_BYTES);
     let mut buf = BufReader::with_capacity(64 * 1024, decoder);
+    parse_ratings_tsv(&mut buf, min_votes)
+}
+
+/// Parses uncompressed `title.ratings.tsv` lines from a buffered reader, keeping only valid `tt\d+`
+/// entries with finite ratings in `0.0..=10.0` and `numVotes >= min_votes`.
+pub fn parse_ratings_tsv<R: BufRead>(
+    buf: &mut R,
+    min_votes: i64,
+) -> Result<HashMap<String, (f64, i64)>> {
     let mut raw_line = Vec::with_capacity(256);
-    let mut ratings = HashMap::with_capacity(120_000);
+    let mut ratings = HashMap::new();
     let floor_votes = min_votes.max(0);
 
-    let header_bytes = read_bounded_line(&mut buf, &mut raw_line, MAX_TSV_LINE_BYTES)
+    let header_bytes = read_bounded_line(buf, &mut raw_line, MAX_TSV_LINE_BYTES)
         .context("failed to read title.ratings header")?;
     if header_bytes == 0 {
         bail!("title.ratings.tsv.gz stream was empty");
@@ -126,7 +136,7 @@ pub fn parse_ratings_gz<R: Read>(reader: R, min_votes: i64) -> Result<HashMap<St
         bail!("unexpected title.ratings.tsv.gz header");
     }
 
-    while read_bounded_line(&mut buf, &mut raw_line, MAX_TSV_LINE_BYTES)
+    while read_bounded_line(buf, &mut raw_line, MAX_TSV_LINE_BYTES)
         .context("failed to read title.ratings line")?
         > 0
     {
@@ -157,7 +167,7 @@ pub fn parse_basics_gz<R, F>(
     reader: R,
     ratings: &HashMap<String, (f64, i64)>,
     include_adult: bool,
-    mut on_progress: F,
+    on_progress: F,
 ) -> Result<Vec<ImdbMovieInput>>
 where
     R: Read,
@@ -165,11 +175,27 @@ where
 {
     let decoder = MultiGzDecoder::new(reader).take(MAX_DECOMPRESSED_BYTES);
     let mut buf = BufReader::with_capacity(128 * 1024, decoder);
+    parse_basics_tsv(&mut buf, ratings, include_adult, on_progress)
+}
+
+/// Parses uncompressed `title.basics.tsv` lines from a buffered reader, filtering strictly to
+/// `titleType == "movie"` present in the pre-filtered ratings map.
+pub fn parse_basics_tsv<R, F>(
+    buf: &mut R,
+    ratings: &HashMap<String, (f64, i64)>,
+    include_adult: bool,
+    mut on_progress: F,
+) -> Result<Vec<ImdbMovieInput>>
+where
+    R: BufRead,
+    F: FnMut(u64, usize),
+{
     let mut raw_line = Vec::with_capacity(512);
     let mut movies = Vec::with_capacity(ratings.len().min(80_000));
+    let mut seen_ids: FxHashSet<String> = FxHashSet::default();
     let mut scanned = 0u64;
 
-    let header_bytes = read_bounded_line(&mut buf, &mut raw_line, MAX_TSV_LINE_BYTES)
+    let header_bytes = read_bounded_line(buf, &mut raw_line, MAX_TSV_LINE_BYTES)
         .context("failed to read title.basics header")?;
     if header_bytes == 0 {
         bail!("title.basics.tsv.gz stream was empty");
@@ -179,7 +205,7 @@ where
         bail!("unexpected title.basics.tsv.gz header");
     }
 
-    while read_bounded_line(&mut buf, &mut raw_line, MAX_TSV_LINE_BYTES)
+    while read_bounded_line(buf, &mut raw_line, MAX_TSV_LINE_BYTES)
         .context("failed to read title.basics line")?
         > 0
     {
@@ -193,6 +219,7 @@ where
 
         if title_type == "movie"
             && let Some(&(imdb_rating, imdb_votes)) = ratings.get(tconst)
+            && !seen_ids.contains(tconst)
         {
             let primary_title = cols.next().unwrap_or("");
             let original_title = cols.next().unwrap_or("");
@@ -217,22 +244,33 @@ where
                 let year = if start_year == "\\N" {
                     None
                 } else {
-                    start_year.parse::<i32>().ok()
+                    start_year
+                        .parse::<i32>()
+                        .ok()
+                        .filter(|&y| (1850..=2150).contains(&y))
                 };
                 let runtime = if runtime_min == "\\N" {
                     None
                 } else {
-                    runtime_min.parse::<i32>().ok().filter(|&r| r > 0)
+                    runtime_min
+                        .parse::<i32>()
+                        .ok()
+                        .filter(|&r| (1..=10_000).contains(&r))
                 };
                 let mut genres: Vec<String> = Vec::new();
                 if genres_raw != "\\N" && !genres_raw.is_empty() {
-                    for g in genres_raw.split(',').map(str::trim).filter(|g| !g.is_empty()) {
+                    for g in genres_raw
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|g| !g.is_empty())
+                    {
                         if !genres.iter().any(|e| e.eq_ignore_ascii_case(g)) {
                             genres.push(g.to_string());
                         }
                     }
                 }
 
+                seen_ids.insert(tconst.to_string());
                 movies.push(ImdbMovieInput {
                     imdb_id: tconst.to_string(),
                     title: primary_title.to_string(),
@@ -283,16 +321,16 @@ where
                 }
             }
             Err(err) => {
-                let _ = tx.send(Err(io::Error::other(err.without_url().to_string()))).await;
+                let _ = tx
+                    .send(Err(io::Error::other(err.without_url().to_string())))
+                    .await;
                 break;
             }
         }
     }
     drop(tx);
 
-    parse_handle
-        .await
-        .context("IMDb parser task panicked")?
+    parse_handle.await.context("IMDb parser task panicked")?
 }
 
 /// Streams official IMDb datasets (`title.ratings.tsv.gz` + `title.basics.tsv.gz`)
@@ -428,11 +466,15 @@ tt4444444\t-1.0\t9000
             b"tt0133093\tmovie\tThe Matrix\tThe Matrix\t0\t1999\t\\N\t136\tAction,Sci-Fi,action\n",
         );
         // Invalid UTF-8 byte in a skipped tvSeries row must not abort sync
-        basics_bytes.extend_from_slice(b"tt0903747\ttvSeries\tBad\xFFUtf8\tBad\t0\t2008\t2013\t49\tDrama\n");
+        basics_bytes.extend_from_slice(
+            b"tt0903747\ttvSeries\tBad\xFFUtf8\tBad\t0\t2008\t2013\t49\tDrama\n",
+        );
         basics_bytes.extend_from_slice(
             b"tt1856101\tmovie\tBlade Runner 2049\tBlade Runner 2049\t0\t2017\t\\N\t164\tAction,Drama,Sci-Fi\n",
         );
-        basics_bytes.extend_from_slice(b"tt0000001\tmovie\tAdult Title\tAdult Title\t1\t1995\t\\N\t85\tAdult\n");
+        basics_bytes.extend_from_slice(
+            b"tt0000001\tmovie\tAdult Title\tAdult Title\t1\t1995\t\\N\t85\tAdult\n",
+        );
 
         let ratings_gz = gzip_raw(ratings_tsv.as_bytes());
         let basics_gz = gzip_raw(&basics_bytes);
@@ -459,5 +501,22 @@ tt4444444\t-1.0\t9000
         let huge = vec![b'x'; MAX_TSV_LINE_BYTES + 128];
         let huge_gz = gzip_raw(&huge);
         assert!(parse_ratings_gz(huge_gz.as_slice(), 500).is_err());
+
+        // Hostile duplicate tconst rows in title.basics must be deduplicated (prevents OOM)
+        let mut dup_basics = String::from(
+            "tconst\ttitleType\tprimaryTitle\toriginalTitle\tisAdult\tstartYear\tendYear\truntimeMinutes\tgenres\n",
+        );
+        for _ in 0..10_000 {
+            dup_basics
+                .push_str("tt0133093\tmovie\tThe Matrix\tThe Matrix\t0\t1999\t\\N\t136\tSci-Fi\n");
+        }
+        let dup_movies = parse_basics_tsv(
+            &mut std::io::Cursor::new(dup_basics.as_bytes()),
+            &ratings,
+            false,
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(dup_movies.len(), 1);
     }
 }

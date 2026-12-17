@@ -172,7 +172,11 @@ fn apply_patch(target: &mut AppConfig, patch: &SetupConfigPatch) -> Result<(), A
     }
 
     if let Some(r) = &patch.radarr {
-        let new_key = r.api_key.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let new_key = r
+            .api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         if let Some(url) = &r.url {
             let trimmed = url.trim();
             ensure_url_swap_not_exfiltrating_key(
@@ -209,7 +213,11 @@ fn apply_patch(target: &mut AppConfig, patch: &SetupConfigPatch) -> Result<(), A
     }
 
     if let Some(s) = &patch.scryer {
-        let new_key = s.api_key.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let new_key = s
+            .api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         if let Some(url) = &s.url {
             let trimmed = url.trim();
             ensure_url_swap_not_exfiltrating_key(
@@ -243,7 +251,11 @@ fn apply_patch(target: &mut AppConfig, patch: &SetupConfigPatch) -> Result<(), A
     }
 
     if let Some(j) = &patch.jellyfin {
-        let new_key = j.api_key.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let new_key = j
+            .api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         if let Some(url) = &j.url {
             let trimmed = url.trim();
             ensure_url_swap_not_exfiltrating_key(
@@ -316,7 +328,11 @@ fn apply_patch(target: &mut AppConfig, patch: &SetupConfigPatch) -> Result<(), A
     }
 
     if let Some(e) = &patch.emby {
-        let new_key = e.api_key.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let new_key = e
+            .api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         if let Some(url) = &e.url {
             let trimmed = url.trim();
             ensure_url_swap_not_exfiltrating_key(
@@ -369,8 +385,10 @@ fn apply_patch(target: &mut AppConfig, patch: &SetupConfigPatch) -> Result<(), A
                 norm(&pm.botched_4k_profile_id);
             target.transfers.profile_mappings.no_official_4k_profile_id =
                 norm(&pm.no_official_4k_profile_id);
-            target.transfers.profile_mappings.space_saver_1080p_profile_id =
-                norm(&pm.space_saver_1080p_profile_id);
+            target
+                .transfers
+                .profile_mappings
+                .space_saver_1080p_profile_id = norm(&pm.space_saver_1080p_profile_id);
             target.transfers.profile_mappings.reference_4k_profile_id =
                 norm(&pm.reference_4k_profile_id);
             target.transfers.profile_mappings.worth_it_4k_profile_id =
@@ -459,9 +477,9 @@ pub async fn save_setup_config(
     };
 
     let public = next_live.public_status();
-    let should_kick_enrich =
-        (!next_live.tmdb.api_key.is_empty() || !next_live.omdb.api_key.is_empty())
-            && (patch.tmdb_api_key.is_some() || patch.omdb_api_key.is_some());
+    let should_kick_enrich = (!next_live.tmdb.api_key.is_empty()
+        || !next_live.omdb.api_key.is_empty())
+        && (patch.tmdb_api_key.is_some() || patch.omdb_api_key.is_some());
     state.replace_config(next_live);
 
     if should_kick_enrich {
@@ -490,10 +508,15 @@ pub async fn complete_setup(
     let completed = body.map(|Json(r)| r.completed).unwrap_or(true);
     let db = state.db.clone();
     tokio::task::spawn_blocking(move || {
-        db.set_meta(META_ONBOARDING_KEY, if completed { "true" } else { "false" })
+        db.set_meta(
+            META_ONBOARDING_KEY,
+            if completed { "true" } else { "false" },
+        )
     })
     .await
     .map_err(|e| ApiError::internal(anyhow::anyhow!("setup complete task failed: {e}")))??;
 
-    Ok(Json(serde_json::json!({ "onboarding_completed": completed })))
+    Ok(Json(
+        serde_json::json!({ "onboarding_completed": completed }),
+    ))
 }

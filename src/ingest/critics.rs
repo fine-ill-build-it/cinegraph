@@ -79,7 +79,11 @@ pub fn normalize_grade_to_0_100(raw: &str) -> Option<f64> {
     // Star unicode ratings e.g. 4 stars + half
     if trimmed.contains('\u{2605}') {
         let full = trimmed.chars().filter(|&c| c == '\u{2605}').count() as f64;
-        let half = if trimmed.contains('\u{00BD}') { 0.5 } else { 0.0 };
+        let half = if trimmed.contains('\u{00BD}') {
+            0.5
+        } else {
+            0.0
+        };
         let stars = full + half;
         let total_star_chars = trimmed
             .chars()
@@ -205,10 +209,7 @@ fn strip_yaml_comment(raw: &str) -> &str {
         match b {
             b'\'' if !in_double => in_single = !in_single,
             b'"' if !in_single => in_double = !in_double,
-            b'#' if !in_single
-                && !in_double
-                && (i == 0 || bytes[i - 1].is_ascii_whitespace()) =>
-            {
+            b'#' if !in_single && !in_double && (i == 0 || bytes[i - 1].is_ascii_whitespace()) => {
                 return &raw[..i];
             }
             _ => {}
@@ -237,11 +238,7 @@ fn parse_simple_yaml_corpus(text: &str) -> Result<CriticCorpusPayload> {
         if map.is_empty() {
             return;
         }
-        let get = |k: &str| {
-            map.iter()
-                .find(|(key, _)| key == k)
-                .map(|(_, v)| v.clone())
-        };
+        let get = |k: &str| map.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
         match sec {
             Section::Critics => {
                 if let (Some(critic_id), Some(name)) = (get("critic_id"), get("name")) {
@@ -407,7 +404,9 @@ pub(crate) async fn fetch_public_text_bounded(
     if host.trim_matches(['[', ']']).parse::<IpAddr>().is_err() {
         builder = builder.resolve_to_addrs(host, &pinned_addrs);
     }
-    let pinned_client = builder.build().context("failed to build pinned public HTTP client")?;
+    let pinned_client = builder
+        .build()
+        .context("failed to build pinned public HTTP client")?;
 
     let resp = pinned_client
         .get(validated_url.clone())
@@ -493,7 +492,8 @@ pub async fn import_rss_critic_feed(
     critic_clean.feed_url = Some(validated_url.to_string());
 
     tokio::task::spawn_blocking(move || {
-        let reviews = resolve_rss_items_to_reviews(&db_save, &critic_clean.critic_id, parsed_items)?;
+        let reviews =
+            resolve_rss_items_to_reviews(&db_save, &critic_clean.critic_id, parsed_items)?;
         db_save.import_critic_corpus(&[critic_clean], &reviews)
     })
     .await
@@ -722,18 +722,21 @@ pub async fn import_user_letterboxd_ratings(db: &Database, raw_username: &str) -
     .context("letterboxd user import panicked")?
 }
 
-struct RssItem {
-    title: String,
-    link: Option<String>,
-    pub_date: Option<String>,
-    film_title: Option<String>,
-    film_year: Option<i32>,
-    member_rating: Option<f64>,
-    tmdb_id: Option<i64>,
+/// Parsed RSS/Atom feed item with optional Letterboxd XML namespace fields.
+#[derive(Debug, Clone)]
+pub struct RssItem {
+    pub title: String,
+    pub link: Option<String>,
+    pub pub_date: Option<String>,
+    pub film_title: Option<String>,
+    pub film_year: Option<i32>,
+    pub member_rating: Option<f64>,
+    pub tmdb_id: Option<i64>,
 }
 
 impl RssItem {
-    fn extract_scored_film(&self) -> Option<(String, Option<i32>, String, f64)> {
+    /// Extracts `(film_title, film_year, raw_grade, normalized_0_100)` from Letterboxd XML tags or RSS title.
+    pub fn extract_scored_film(&self) -> Option<(String, Option<i32>, String, f64)> {
         // First-class Letterboxd XML namespace extraction
         if let (Some(ft), Some(rating)) = (&self.film_title, self.member_rating)
             && rating.is_finite()
@@ -761,7 +764,8 @@ fn unescape_xml_entities(input: &str) -> String {
         .replace("&gt;", ">")
 }
 
-fn parse_rss_items(xml: &str) -> Vec<RssItem> {
+/// Parses `<item>` and `<entry>` elements from an untrusted RSS/Atom XML feed.
+pub fn parse_rss_items(xml: &str) -> Vec<RssItem> {
     let mut items = Vec::new();
     let mut rest = xml;
 
@@ -790,8 +794,7 @@ fn parse_rss_items(xml: &str) -> Vec<RssItem> {
                 member_rating: extract_xml_tag(block, "letterboxd:memberRating")
                     .and_then(|s| s.parse::<f64>().ok())
                     .filter(|v| v.is_finite()),
-                tmdb_id: extract_xml_tag(block, "tmdb:movieId")
-                    .and_then(|s| s.parse::<i64>().ok()),
+                tmdb_id: extract_xml_tag(block, "tmdb:movieId").and_then(|s| s.parse::<i64>().ok()),
             });
         }
         rest = &after_start[end + end_tag.len()..];
@@ -830,7 +833,7 @@ fn extract_xml_tag(block: &str, tag: &str) -> Option<String> {
 }
 
 /// Parses RSS titles like `"Dune (2021) - 4/4"` or `"Blade Runner 2049 (2017) - 3.5/4"`.
-fn extract_review_from_rss_title(raw: &str) -> Option<(String, Option<i32>, String, f64)> {
+pub fn extract_review_from_rss_title(raw: &str) -> Option<(String, Option<i32>, String, f64)> {
     let (left, right) = raw
         .rsplit_once(" - ")
         .or_else(|| raw.rsplit_once(" \u{2014} "))?;
@@ -859,7 +862,10 @@ mod tests {
         assert_eq!(normalize_grade_to_0_100("B+"), Some(85.0));
         assert_eq!(normalize_grade_to_0_100("3.5/4"), Some(87.5));
         assert_eq!(normalize_grade_to_0_100("82%"), Some(82.0));
-        assert_eq!(normalize_grade_to_0_100("\u{2605}\u{2605}\u{2605}\u{00BD}"), Some(87.5));
+        assert_eq!(
+            normalize_grade_to_0_100("\u{2605}\u{2605}\u{2605}\u{00BD}"),
+            Some(87.5)
+        );
         assert_eq!(normalize_grade_to_0_100("NaN"), None);
         assert_eq!(normalize_grade_to_0_100("NaN%"), None);
         assert_eq!(normalize_grade_to_0_100("NaN/5"), None);
@@ -901,10 +907,26 @@ reviews:
     #[tokio::test]
     async fn validate_public_rss_url_blocks_ssrf_and_untangled() {
         assert!(validate_public_rss_url("file:///etc/passwd").await.is_err());
-        assert!(validate_public_rss_url("http://127.0.0.1:7424/api/v1/status").await.is_err());
-        assert!(validate_public_rss_url("http://169.254.169.254/latest/meta-data/").await.is_err());
-        assert!(validate_public_rss_url("http://10.0.0.5/feed.xml").await.is_err());
-        assert!(validate_public_rss_url("https://movies.slidebean.com/rss").await.is_err());
+        assert!(
+            validate_public_rss_url("http://127.0.0.1:7424/api/v1/status")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_rss_url("http://169.254.169.254/latest/meta-data/")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_rss_url("http://10.0.0.5/feed.xml")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_rss_url("https://movies.slidebean.com/rss")
+                .await
+                .is_err()
+        );
     }
 
     #[test]
@@ -939,10 +961,232 @@ reviews:
         assert_eq!(score, 90.0);
 
         let registry = load_builtin_critics_registry();
-        assert!(registry.len() >= 25, "expected at least 25 verified critics");
+        assert!(
+            registry.len() >= 25,
+            "expected at least 25 verified critics"
+        );
         for c in &registry {
             assert!(c.feed_url.starts_with("https://"));
             assert!(!c.critic_id.is_empty() && !c.name.is_empty());
         }
+    }
+
+    #[test]
+    fn disallowed_ip_blocks_all_private_special_ipv4_and_ipv6_ranges() {
+        let blocked = [
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "255.255.255.255",
+            "192.0.2.1",
+            "0.0.0.0",
+            "0.1.2.3",
+            "224.0.0.1",
+            "100.64.0.1",
+            "192.0.0.1",
+            "198.18.0.1",
+            "240.0.0.1",
+            "::1",
+            "::",
+            "ff02::1",
+            "fc00::1",
+            "fe80::1",
+            "64:ff9b::102:304",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.5",
+        ];
+        for ip_str in blocked {
+            let ip: IpAddr = ip_str.parse().unwrap();
+            assert!(is_disallowed_ip(ip), "expected {ip_str} to be blocked");
+        }
+        let allowed = [
+            "1.1.1.1",
+            "8.8.8.8",
+            "93.184.216.34",
+            "2606:4700:4700::1111",
+        ];
+        for ip_str in allowed {
+            let ip: IpAddr = ip_str.parse().unwrap();
+            assert!(!is_disallowed_ip(ip), "expected {ip_str} to be allowed");
+        }
+    }
+
+    #[tokio::test]
+    async fn validate_rss_and_user_letterboxd_reject_bad_inputs_and_offline_sync_runs() {
+        assert!(
+            validate_public_rss_url("https://sub.localhost/rss")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_rss_url("https://nas.local/rss")
+                .await
+                .is_err()
+        );
+        assert!(validate_public_rss_url("https://[::1]/rss").await.is_err());
+        let (ok_url, addrs) = validate_public_rss_url("https://1.1.1.1/feed.xml")
+            .await
+            .unwrap();
+        assert_eq!(ok_url.as_str(), "https://1.1.1.1/feed.xml");
+        assert_eq!(addrs.len(), 1);
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("critics.db")).unwrap();
+
+        // Username validation rejects empty, >40 chars, and traversal/punctuation
+        assert!(import_user_letterboxd_ratings(&db, "").await.is_err());
+        assert!(
+            import_user_letterboxd_ratings(&db, "../admin")
+                .await
+                .is_err()
+        );
+        assert!(
+            import_user_letterboxd_ratings(&db, &"a".repeat(41))
+                .await
+                .is_err()
+        );
+
+        // Seed catalog + TMDB ID to test resolve_rss_items_to_reviews
+        db.bulk_upsert_imdb_movies(
+            &[
+                crate::db::movies::ImdbMovieInput {
+                    imdb_id: "tt0133093".into(),
+                    title: "The Matrix".into(),
+                    original_title: None,
+                    year: Some(1999),
+                    runtime_min: Some(136),
+                    genres: vec!["Sci-Fi".into()],
+                    imdb_rating: 8.7,
+                    imdb_votes: 2_000_000,
+                },
+                crate::db::movies::ImdbMovieInput {
+                    imdb_id: "tt0110912".into(),
+                    title: "Pulp Fiction".into(),
+                    original_title: None,
+                    year: Some(1994),
+                    runtime_min: Some(154),
+                    genres: vec!["Crime".into()],
+                    imdb_rating: 8.9,
+                    imdb_votes: 2_100_000,
+                },
+            ],
+            &crate::engine::scoring::ScoringConfig::default(),
+        )
+        .unwrap();
+        db.conn()
+            .unwrap()
+            .execute(
+                "UPDATE movies SET tmdb_id = 603 WHERE imdb_id = 'tt0133093'",
+                [],
+            )
+            .unwrap();
+
+        let items = vec![
+            // Matches via TMDB ID and keeps newest rating (90.0 over 70.0)
+            RssItem {
+                title: "The Matrix, 1999 - ★★★★½".into(),
+                link: Some("https://letterboxd.com/c1/film/the-matrix/".into()),
+                pub_date: Some("2026-01-02".into()),
+                film_title: Some("The Matrix".into()),
+                film_year: Some(1999),
+                member_rating: Some(4.5),
+                tmdb_id: Some(603),
+            },
+            RssItem {
+                title: "The Matrix, 1999 - ★★★½".into(),
+                link: Some("javascript:alert(1)".into()),
+                pub_date: Some("2026-01-01".into()),
+                film_title: Some("The Matrix".into()),
+                film_year: Some(1999),
+                member_rating: Some(3.5),
+                tmdb_id: Some(603),
+            },
+            // TMDB miss falls back to title+year; unsafe link stripped
+            RssItem {
+                title: "Pulp Fiction (1994) - 4/4".into(),
+                link: Some("javascript:evil()".into()),
+                pub_date: None,
+                film_title: None,
+                film_year: None,
+                member_rating: None,
+                tmdb_id: Some(999_999),
+            },
+            // Unknown movie skipped
+            RssItem {
+                title: "Nonexistent Indie (2025) - 3/5".into(),
+                link: None,
+                pub_date: None,
+                film_title: None,
+                film_year: None,
+                member_rating: None,
+                tmdb_id: None,
+            },
+            // Unrated item skipped
+            RssItem {
+                title: "No Rating Here".into(),
+                link: None,
+                pub_date: None,
+                film_title: None,
+                film_year: None,
+                member_rating: None,
+                tmdb_id: None,
+            },
+        ];
+
+        let resolved = resolve_rss_items_to_reviews(&db, "c1", items).unwrap();
+        assert_eq!(resolved.len(), 2);
+        let matrix = resolved.iter().find(|r| r.imdb_id == "tt0133093").unwrap();
+        assert_eq!(matrix.score_0_100, 90.0);
+        assert_eq!(
+            matrix.review_url.as_deref(),
+            Some("https://letterboxd.com/c1/film/the-matrix/")
+        );
+        let pulp = resolved.iter().find(|r| r.imdb_id == "tt0110912").unwrap();
+        assert_eq!(pulp.score_0_100, 100.0);
+        assert!(pulp.review_url.is_none());
+
+        // Offline sync_builtin_critics: disable all built-in registry critics and add 1 custom
+        // critic pointing at a blocked private IP so it exercises the concurrent loop with zero network.
+        for c in load_builtin_critics_registry() {
+            db.set_registry_critic_enabled(&c.critic_id, false).unwrap();
+        }
+        db.import_critic_corpus(
+            &[CriticInput {
+                critic_id: "custom_ssrf".into(),
+                name: "Blocked Feed".into(),
+                publication: Some("Local".into()),
+                feed_url: Some("http://127.0.0.1:9/rss.xml".into()),
+            }],
+            &[],
+        )
+        .unwrap();
+        let hub = JobHub::new();
+        let summary = sync_builtin_critics(&db, &hub, "j-critics").await.unwrap();
+        assert_eq!(summary.feeds_attempted, 1);
+        assert_eq!(summary.feeds_succeeded, 0);
+        assert_eq!(summary.feeds_failed, 1);
+        assert_eq!(summary.critics_upserted, 0);
+
+        // Additional grade parsing coverage (letters, /10, /4, half-stars, entities)
+        assert_eq!(normalize_grade_to_0_100("A+"), Some(100.0));
+        assert_eq!(normalize_grade_to_0_100("A"), Some(95.0));
+        assert_eq!(normalize_grade_to_0_100("A-"), Some(90.0));
+        assert_eq!(normalize_grade_to_0_100("B+"), Some(85.0));
+        assert_eq!(normalize_grade_to_0_100("B"), Some(80.0));
+        assert_eq!(normalize_grade_to_0_100("B-"), Some(75.0));
+        assert_eq!(normalize_grade_to_0_100("C+"), Some(68.0));
+        assert_eq!(normalize_grade_to_0_100("C"), Some(60.0));
+        assert_eq!(normalize_grade_to_0_100("C-"), Some(52.0));
+        assert_eq!(normalize_grade_to_0_100("D+"), Some(45.0));
+        assert_eq!(normalize_grade_to_0_100("D"), Some(38.0));
+        assert_eq!(normalize_grade_to_0_100("D-"), Some(30.0));
+        assert_eq!(normalize_grade_to_0_100("F"), Some(15.0));
+        assert_eq!(normalize_grade_to_0_100("8.5/10"), Some(85.0));
+        assert_eq!(normalize_grade_to_0_100("3.5/4"), Some(87.5));
+        assert_eq!(normalize_grade_to_0_100("★★★★½"), Some(90.0));
+        assert_eq!(normalize_grade_to_0_100("88%"), Some(88.0));
+        assert_eq!(normalize_grade_to_0_100("bogus"), None);
     }
 }

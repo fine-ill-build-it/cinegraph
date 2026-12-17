@@ -268,12 +268,30 @@ pub fn router(state: AppState) -> Router {
         .route("/sync/critics", post(actions::trigger_critics_sync))
         .route("/actions/grab", post(actions::grab_movie))
         .route("/actions/grab-batch", post(actions::grab_batch))
-        .route("/actions/apply-profile", post(transfers::apply_quality_profile))
-        .route("/actions/set-monitored", post(transfers::set_monitored_batch))
-        .route("/actions/search-missing", post(transfers::search_missing_movies))
-        .route("/actions/rescan-movies", post(transfers::rescan_library_movies))
-        .route("/actions/releases", get(transfers::list_interactive_releases))
-        .route("/actions/grab-release", post(transfers::grab_interactive_release))
+        .route(
+            "/actions/apply-profile",
+            post(transfers::apply_quality_profile),
+        )
+        .route(
+            "/actions/set-monitored",
+            post(transfers::set_monitored_batch),
+        )
+        .route(
+            "/actions/search-missing",
+            post(transfers::search_missing_movies),
+        )
+        .route(
+            "/actions/rescan-movies",
+            post(transfers::rescan_library_movies),
+        )
+        .route(
+            "/actions/releases",
+            get(transfers::list_interactive_releases),
+        )
+        .route(
+            "/actions/grab-release",
+            post(transfers::grab_interactive_release),
+        )
         .route("/library/browse", get(library_browse::browse_library))
         .route("/library/events", get(transfers::list_library_events))
         .route("/transfers", get(transfers::browse_transfers))
@@ -281,10 +299,14 @@ pub fn router(state: AppState) -> Router {
         .route("/transfers/sync", post(transfers::sync_transfers))
         .route("/transfers/{imdb_id}", get(transfers::get_transfer_by_imdb))
         .route("/people/{tmdb_id}", get(people::get_person_detail))
-        .route("/franchises/incomplete", get(franchises::list_incomplete_franchises))
+        .route(
+            "/franchises/incomplete",
+            get(franchises::list_incomplete_franchises),
+        )
         .route(
             "/collections/jellyfin",
-            get(collections::list_jellyfin_collections).put(collections::upsert_jellyfin_collection),
+            get(collections::list_jellyfin_collections)
+                .put(collections::upsert_jellyfin_collection),
         )
         .route(
             "/collections/jellyfin/remote",

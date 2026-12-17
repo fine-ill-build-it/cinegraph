@@ -31,8 +31,7 @@ pub async fn job_stream(
             Ok(_) => None,
             Err(BroadcastStreamRecvError::Lagged(skipped)) => Some(Ok(Event::default()
                 .event("resync")
-                .data(format!("{{\"reason\":\"lagged\",\"skipped\":{skipped}}}"))
-            )),
+                .data(format!("{{\"reason\":\"lagged\",\"skipped\":{skipped}}}")))),
         }
     });
 

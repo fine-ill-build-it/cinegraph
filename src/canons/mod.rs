@@ -187,10 +187,7 @@ pub fn load_canon_packs(canons_dir: Option<&Path>) -> Vec<CanonPackDefinition> {
                             {
                                 register_pack(&mut packs_by_id, &mut order, single);
                             } else {
-                                warn!(
-                                    "skipping malformed drop-in canon pack {}",
-                                    path.display()
-                                );
+                                warn!("skipping malformed drop-in canon pack {}", path.display());
                             }
                         }
                         Err(err) => {
@@ -247,10 +244,7 @@ fn canons_dir_fingerprint(canons_dir: Option<&Path>) -> u64 {
     hasher.finish()
 }
 
-pub fn summarize_canons(
-    db: &Database,
-    canons_dir: Option<&Path>,
-) -> Result<Vec<CanonPackSummary>> {
+pub fn summarize_canons(db: &Database, canons_dir: Option<&Path>) -> Result<Vec<CanonPackSummary>> {
     let dir_fp = canons_dir_fingerprint(canons_dir);
     if let Some(cached) = db.cache().get_canon_summaries(dir_fp) {
         return Ok((*cached).clone());
@@ -541,20 +535,13 @@ mod tests {
             let list: Vec<CanonPackDefinition> = serde_json::from_str(raw)
                 .unwrap_or_else(|e| panic!("failed to parse {label}: {e}"));
             for pack in list {
-                assert!(
-                    !pack.id.trim().is_empty(),
-                    "empty pack id in {label}"
-                );
+                assert!(!pack.id.trim().is_empty(), "empty pack id in {label}");
                 assert!(
                     pack_ids.insert(pack.id.clone()),
                     "duplicate pack id {} across bundled packs",
                     pack.id
                 );
-                assert!(
-                    !pack.entries.is_empty(),
-                    "pack {} has no entries",
-                    pack.id
-                );
+                assert!(!pack.entries.is_empty(), "pack {} has no entries", pack.id);
 
                 let mut seen_in_pack = HashSet::new();
                 for entry in pack.entries {

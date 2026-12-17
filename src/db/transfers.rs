@@ -378,7 +378,10 @@ impl Database {
     }
 
     /// Loads bundled `data/transfers.json` and merges optional local override (`transfers.local.json`).
-    pub fn sync_bundled_transfers(&self, local_override_path: Option<&Path>) -> Result<TransferSyncSummary> {
+    pub fn sync_bundled_transfers(
+        &self,
+        local_override_path: Option<&Path>,
+    ) -> Result<TransferSyncSummary> {
         let bundled = parse_transfer_json(BUNDLED_TRANSFERS_JSON)
             .context("bundled data/transfers.json is invalid")?;
         let bundled_loaded = self.upsert_transfer_guides(&bundled, "bundled")?;
@@ -436,7 +439,10 @@ impl Database {
     }
 
     /// Batch-loads compact `TransferSummary` badges for a list of IMDb IDs in a single chunked SQL query.
-    pub fn load_transfer_summaries(&self, ids: &[String]) -> Result<HashMap<String, TransferSummary>> {
+    pub fn load_transfer_summaries(
+        &self,
+        ids: &[String],
+    ) -> Result<HashMap<String, TransferSummary>> {
         let mut out = HashMap::new();
         if ids.is_empty() {
             return Ok(out);
@@ -495,26 +501,51 @@ impl Database {
         let mut clauses: Vec<String> = Vec::new();
         let mut params_vec: Vec<SqlValue> = Vec::new();
 
-        if let Some(vt) = filter.video_tier.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(vt) = filter
+            .video_tier
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             if VideoTier::parse(vt).is_none() {
                 bail!("invalid video_tier filter: {vt}");
             }
             clauses.push("tg.video_tier = ?".to_string());
             params_vec.push(SqlValue::Text(vt.to_string()));
         }
-        if let Some(hdr) = filter.hdr_verdict.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(hdr) = filter
+            .hdr_verdict
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             clauses.push("tg.hdr_verdict = ?".to_string());
             params_vec.push(SqlValue::Text(hdr.to_string()));
         }
-        if let Some(aud) = filter.audio_verdict.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(aud) = filter
+            .audio_verdict
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             clauses.push("tg.audio_verdict = ?".to_string());
             params_vec.push(SqlValue::Text(aud.to_string()));
         }
-        if let Some(ar) = filter.aspect_ratio_verdict.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(ar) = filter
+            .aspect_ratio_verdict
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             clauses.push("tg.aspect_ratio_verdict = ?".to_string());
             params_vec.push(SqlValue::Text(ar.to_string()));
         }
-        if let Some(td) = filter.three_d_verdict.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(td) = filter
+            .three_d_verdict
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             clauses.push("tg.three_d_verdict = ?".to_string());
             params_vec.push(SqlValue::Text(td.to_string()));
         }
@@ -527,7 +558,12 @@ impl Database {
         if filter.in_library {
             clauses.push("(COALESCE(l.in_arr, 0) = 1 OR l.jellyfin_id IS NOT NULL)".to_string());
         }
-        if let Some(q) = filter.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(q) = filter
+            .search
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             let pat = format!("%{}%", q.to_ascii_lowercase());
             clauses.push(
                 "(lower(tg.title) LIKE ? OR lower(tg.transfer_note) LIKE ? OR lower(COALESCE(tg.recommended_edition, '')) LIKE ? OR lower(COALESCE(tg.edition_note, '')) LIKE ?)"
@@ -663,11 +699,31 @@ mod tests {
             assert!(!e.transfer_note.is_empty());
         }
         // Must cover all requested hallmark categories
-        assert!(entries.iter().any(|e| e.video_tier == VideoTier::FourKBotchedStay1080p));
-        assert!(entries.iter().any(|e| e.video_tier == VideoTier::FourKReference));
-        assert!(entries.iter().any(|e| e.aspect_ratio_verdict == AspectRatioVerdict::ImaxSwitching));
-        assert!(entries.iter().any(|e| e.three_d_verdict == ThreeDVerdict::Native3dReference));
-        assert!(entries.iter().any(|e| e.three_d_verdict == ThreeDVerdict::Fake3dSkip));
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.video_tier == VideoTier::FourKBotchedStay1080p)
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.video_tier == VideoTier::FourKReference)
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.aspect_ratio_verdict == AspectRatioVerdict::ImaxSwitching)
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.three_d_verdict == ThreeDVerdict::Native3dReference)
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.three_d_verdict == ThreeDVerdict::Fake3dSkip)
+        );
         assert!(entries.iter().any(|e| !e.avoid_editions.is_empty()));
     }
 }

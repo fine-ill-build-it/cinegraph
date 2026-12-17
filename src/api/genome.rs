@@ -132,11 +132,10 @@ pub async fn get_tonight(
     let db = state.db.clone();
     let jf_url = state.config().jellyfin.effective_public_url();
 
-    let resp = tokio::task::spawn_blocking(move || {
-        pick_tonight_movies(&db, &query, jf_url.as_deref())
-    })
-    .await
-    .map_err(|e| ApiError::internal(anyhow::anyhow!("tonight task failed: {e}")))??;
+    let resp =
+        tokio::task::spawn_blocking(move || pick_tonight_movies(&db, &query, jf_url.as_deref()))
+            .await
+            .map_err(|e| ApiError::internal(anyhow::anyhow!("tonight task failed: {e}")))??;
 
     Ok(Json(resp))
 }

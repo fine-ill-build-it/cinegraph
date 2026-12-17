@@ -14,6 +14,9 @@ echo "==> Frontend typecheck & build..."
     bun run build
 )
 
+echo "==> Rust formatting check..."
+cargo fmt --all -- --check
+
 echo "==> Rust clippy (-D warnings)..."
 cargo clippy --all-targets -- -D warnings
 

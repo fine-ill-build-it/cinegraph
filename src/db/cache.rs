@@ -197,7 +197,9 @@ impl DbCache {
         let arc = Arc::new(val);
         let mut guard = self.critic_state.write().unwrap_or_else(|e| e.into_inner());
         if self.critic_version() == version
-            && guard.as_ref().is_none_or(|(existing, _)| *existing < version)
+            && guard
+                .as_ref()
+                .is_none_or(|(existing, _)| *existing < version)
         {
             *guard = Some((version, Arc::clone(&arc)));
         }
@@ -226,9 +228,7 @@ impl DbCache {
             .genome_profile
             .write()
             .unwrap_or_else(|e| e.into_inner());
-        if self.genome_key() == key
-            && guard.as_ref().is_none_or(|(existing, _)| *existing < key)
-        {
+        if self.genome_key() == key && guard.as_ref().is_none_or(|(existing, _)| *existing < key) {
             *guard = Some((key, Arc::clone(&arc)));
         }
         arc
@@ -246,7 +246,12 @@ impl DbCache {
             .map(|(_, v)| Arc::clone(v))
     }
 
-    pub fn set_canon_summaries(&self, version: u64, dir_fingerprint: u64, val: Vec<CanonPackSummary>) {
+    pub fn set_canon_summaries(
+        &self,
+        version: u64,
+        dir_fingerprint: u64,
+        val: Vec<CanonPackSummary>,
+    ) {
         let key = (version, dir_fingerprint);
         let mut guard = self
             .canon_summaries
@@ -298,11 +303,7 @@ impl DbCache {
             .and_then(|(_, v)| Arc::clone(v).downcast::<T>().ok())
     }
 
-    pub fn set_library_snapshot<T: Any + Send + Sync>(
-        &self,
-        key: LibraryKey,
-        val: T,
-    ) -> Arc<T> {
+    pub fn set_library_snapshot<T: Any + Send + Sync>(&self, key: LibraryKey, val: T) -> Arc<T> {
         let arc = Arc::new(val);
         let dyn_arc: Arc<dyn Any + Send + Sync> = Arc::clone(&arc) as Arc<dyn Any + Send + Sync>;
         let mut guard = self

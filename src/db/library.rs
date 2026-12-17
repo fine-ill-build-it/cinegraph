@@ -118,9 +118,8 @@ impl Database {
             Vec::new();
 
         {
-            let mut lookup_imdb_by_tmdb = tx.prepare_cached(
-                "SELECT imdb_id FROM movies WHERE tmdb_id = ?1 LIMIT 1",
-            )?;
+            let mut lookup_imdb_by_tmdb =
+                tx.prepare_cached("SELECT imdb_id FROM movies WHERE tmdb_id = ?1 LIMIT 1")?;
 
             let mut upsert = tx
                 .prepare_cached(
@@ -196,10 +195,7 @@ impl Database {
                 .context("failed to prepare library movie FTS insert")?;
 
             for item in items {
-                let mut imdb_id = item
-                    .imdb_id
-                    .as_deref()
-                    .and_then(parse_valid_imdb_id);
+                let mut imdb_id = item.imdb_id.as_deref().and_then(parse_valid_imdb_id);
 
                 if imdb_id.is_none()
                     && let Some(tmdb_id) = item.tmdb_id.filter(|&id| id > 0)
@@ -220,8 +216,14 @@ impl Database {
                 {
                     let mut logged_quality = false;
                     if let (Some(oq), Some(nq)) = (
-                        prev.quality_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-                        item.quality_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                        prev.quality_name
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty()),
+                        item.quality_name
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty()),
                     ) && oq != nq
                     {
                         detected_events.push((
@@ -234,8 +236,14 @@ impl Database {
                     }
                     if !logged_quality
                         && let (Some(or), Some(nr)) = (
-                            prev.resolution.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-                            item.resolution.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                            prev.resolution
+                                .as_deref()
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty()),
+                            item.resolution
+                                .as_deref()
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty()),
                         )
                         && or != nr
                     {
@@ -246,9 +254,19 @@ impl Database {
                             Some(nr.to_string()),
                         ));
                     }
-                    let old_ed_norm = prev.file_edition.as_deref().map(str::trim).filter(|s| !s.is_empty());
-                    let new_ed_norm = item.file_edition.as_deref().map(str::trim).filter(|s| !s.is_empty());
-                    if old_ed_norm != new_ed_norm && (old_ed_norm.is_some() || new_ed_norm.is_some()) {
+                    let old_ed_norm = prev
+                        .file_edition
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    let new_ed_norm = item
+                        .file_edition
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    if old_ed_norm != new_ed_norm
+                        && (old_ed_norm.is_some() || new_ed_norm.is_some())
+                    {
                         detected_events.push((
                             imdb_id.clone(),
                             "edition_changed",
@@ -293,7 +311,12 @@ impl Database {
                     now,
                 ])?;
 
-                if let Some(title) = item.title.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                if let Some(title) = item
+                    .title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
                     let mut inserted = seed_movie_with_tmdb
                         .execute(params![imdb_id, tmdb_opt, title, item.year])
                         .unwrap_or(0);
@@ -452,10 +475,7 @@ impl Database {
                 .with_context(|| format!("failed to prepare library_state {source} upsert"))?;
 
             for item in items {
-                let mut imdb_id = item
-                    .imdb_id
-                    .as_deref()
-                    .and_then(parse_valid_imdb_id);
+                let mut imdb_id = item.imdb_id.as_deref().and_then(parse_valid_imdb_id);
 
                 if imdb_id.is_none()
                     && let Some(tmdb_id) = item.tmdb_id.filter(|&id| id > 0)
@@ -506,13 +526,19 @@ impl Database {
     }
 
     /// Batch-updates cached `monitored` flags in a single WAL transaction + single cache bump.
-    pub fn batch_update_library_monitored(&self, imdb_ids: &[String], monitored: bool) -> Result<()> {
+    pub fn batch_update_library_monitored(
+        &self,
+        imdb_ids: &[String],
+        monitored: bool,
+    ) -> Result<()> {
         if imdb_ids.is_empty() {
             return Ok(());
         }
         let mut conn = self.conn()?;
         let now = Timestamp::now().to_string();
-        let tx = conn.transaction().context("failed to begin batch monitored tx")?;
+        let tx = conn
+            .transaction()
+            .context("failed to begin batch monitored tx")?;
         {
             let mut stmt = tx.prepare(
                 "UPDATE library_state
@@ -542,7 +568,9 @@ impl Database {
         }
         let mut conn = self.conn()?;
         let now = Timestamp::now().to_string();
-        let tx = conn.transaction().context("failed to begin batch profile tx")?;
+        let tx = conn
+            .transaction()
+            .context("failed to begin batch profile tx")?;
         {
             let mut prof_stmt = tx.prepare(
                 "UPDATE library_state
@@ -644,7 +672,10 @@ mod tests {
     fn parse_valid_imdb_id_rejects_injection_and_accepts_valid_ids() {
         assert_eq!(parse_valid_imdb_id("tt0133093"), Some("tt0133093".into()));
         assert_eq!(parse_valid_imdb_id("0133093"), Some("tt0133093".into()));
-        assert_eq!(parse_valid_imdb_id("  tt17009710  "), Some("tt17009710".into()));
+        assert_eq!(
+            parse_valid_imdb_id("  tt17009710  "),
+            Some("tt17009710".into())
+        );
         assert_eq!(parse_valid_imdb_id("../movie/550"), None);
         assert_eq!(parse_valid_imdb_id("tt0133093&s=matrix"), None);
         assert_eq!(parse_valid_imdb_id("tt0133093#frag"), None);
@@ -705,7 +736,10 @@ mod tests {
 
         // Removing from Radarr must clear arr columns while preserving Jellyfin watched/tags
         db.sync_arr_library("radarr", &[]).unwrap();
-        let detail = db.get_movie_detail("tt0133093", &scoring, None).unwrap().unwrap();
+        let detail = db
+            .get_movie_detail("tt0133093", &scoring, None)
+            .unwrap()
+            .unwrap();
         assert!(!detail.library.in_arr);
         assert!(detail.library.arr_source.is_none());
         assert!(detail.library.watched);

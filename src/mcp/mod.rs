@@ -188,11 +188,7 @@ pub async fn handle_rpc(state: &AppState, req: JsonRpcRequest) -> Option<JsonRpc
             json!({ "tools": tool_definitions() }),
         )),
         "tools/call" => {
-            let name = req
-                .params
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or("");
+            let name = req.params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = req
                 .params
                 .get("arguments")
@@ -695,8 +691,8 @@ async fn call_tool(state: &AppState, name: &str, args: &Value) -> Result<Value, 
             if let Some(id_str) = raw_id {
                 let imdb_id = parse_valid_imdb_id(&id_str)
                     .ok_or_else(|| ToolError::User("invalid imdb_id format".to_string()))?;
-                let found = tokio::task::spawn_blocking(move || db.get_transfer_guide(&imdb_id))
-                    .await??;
+                let found =
+                    tokio::task::spawn_blocking(move || db.get_transfer_guide(&imdb_id)).await??;
                 match found {
                     Some(entry) => Ok(serde_json::to_value(entry)?),
                     None => Err(ToolError::User(
@@ -752,7 +748,9 @@ async fn call_tool(state: &AppState, name: &str, args: &Value) -> Result<Value, 
                     "edition_mismatch" => {
                         Some(crate::engine::transfers::AuditFlagKind::EditionMismatch)
                     }
-                    "upgrade_worthy" => Some(crate::engine::transfers::AuditFlagKind::UpgradeWorthy),
+                    "upgrade_worthy" => {
+                        Some(crate::engine::transfers::AuditFlagKind::UpgradeWorthy)
+                    }
                     "audio_or_hdr_note" => {
                         Some(crate::engine::transfers::AuditFlagKind::AudioOrHdrNote)
                     }
@@ -852,7 +850,10 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(list_resp.result.unwrap()["tools"].as_array().unwrap().len(), 11);
+        assert_eq!(
+            list_resp.result.unwrap()["tools"].as_array().unwrap().len(),
+            11
+        );
 
         // 3. discover_movies
         let discover = rpc_call_tool(
@@ -861,15 +862,31 @@ mod tests {
             json!({ "not_in_library": true, "genre": "Sci-Fi" }),
         )
         .await;
-        assert!(discover["content"][0]["text"].as_str().unwrap().contains("The Matrix"));
+        assert!(
+            discover["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("The Matrix")
+        );
 
         // 4. get_movie_detail
-        let detail = rpc_call_tool(&state, "get_movie_detail", json!({ "imdb_id": "tt0133093" })).await;
+        let detail = rpc_call_tool(
+            &state,
+            "get_movie_detail",
+            json!({ "imdb_id": "tt0133093" }),
+        )
+        .await;
         assert!(detail["isError"].is_null());
-        assert!(detail["content"][0]["text"].as_str().unwrap().contains("The Matrix"));
+        assert!(
+            detail["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("The Matrix")
+        );
 
         // 5. pull_the_thread
-        let thread = rpc_call_tool(&state, "pull_the_thread", json!({ "imdb_id": "tt0133093" })).await;
+        let thread =
+            rpc_call_tool(&state, "pull_the_thread", json!({ "imdb_id": "tt0133093" })).await;
         assert!(thread["isError"].is_null());
 
         // 6. calibration_status
@@ -888,24 +905,54 @@ mod tests {
         )
         .await;
         assert!(tonight["isError"].is_null());
-        assert!(tonight["content"][0]["text"].as_str().unwrap().contains("The Matrix"));
+        assert!(
+            tonight["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("The Matrix")
+        );
 
         // 9. canon_progress
         let canons = rpc_call_tool(&state, "canon_progress", json!({})).await;
         assert!(canons["isError"].is_null());
-        assert!(canons["content"][0]["text"].as_str().unwrap().contains("oscars-cinematography"));
+        assert!(
+            canons["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("oscars-cinematography")
+        );
 
         // 10. get_transfer_guide & audit_library_transfers
-        let tg = rpc_call_tool(&state, "get_transfer_guide", json!({ "imdb_id": "tt0103064" })).await;
+        let tg = rpc_call_tool(
+            &state,
+            "get_transfer_guide",
+            json!({ "imdb_id": "tt0103064" }),
+        )
+        .await;
         assert!(tg["isError"].is_null());
-        assert!(tg["content"][0]["text"].as_str().unwrap().contains("4k_botched_stay_1080p"));
+        assert!(
+            tg["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("4k_botched_stay_1080p")
+        );
 
         let audit = rpc_call_tool(&state, "audit_library_transfers", json!({})).await;
         assert!(audit["isError"].is_null());
-        assert!(audit["content"][0]["text"].as_str().unwrap().contains("library_movies_audited"));
+        assert!(
+            audit["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("library_movies_audited")
+        );
 
         // 11. Invalid imdb_id rejected cleanly
-        let bad = rpc_call_tool(&state, "get_movie_detail", json!({ "imdb_id": "not-an-id" })).await;
+        let bad = rpc_call_tool(
+            &state,
+            "get_movie_detail",
+            json!({ "imdb_id": "not-an-id" }),
+        )
+        .await;
         assert_eq!(bad["isError"], json!(true));
     }
 }
