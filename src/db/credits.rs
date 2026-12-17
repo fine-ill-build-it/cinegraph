@@ -397,8 +397,9 @@ impl Database {
         Ok(out)
     }
 
-    /// Returns ALL movies in the user's library (Radarr/Scryer/Jellyfin) that still need TMDB enrichment
-    /// or are missing `movie_tmdb_links` recommendations, up to `limit` (max 10,000).
+    /// Returns ALL movies in the user's library (Radarr/Scryer/Jellyfin) that still need TMDB enrichment,
+    /// up to `limit` (max 10,000). Films already enriched or stamped not-found are excluded so unmatchable
+    /// or recommendation-less titles never trigger infinite retry waves.
     pub fn list_library_movies_needing_tmdb(&self, limit: usize) -> Result<Vec<(String, Option<i64>)>> {
         let conn = self.conn()?;
         let bounded = i64::try_from(limit).unwrap_or(5000).clamp(1, 10_000);
@@ -407,12 +408,8 @@ impl Database {
              FROM movies m
              JOIN library_state l ON l.imdb_id = m.imdb_id
              WHERE (COALESCE(l.in_arr, 0) = 1 OR l.jellyfin_id IS NOT NULL)
-               AND (
-                   m.tmdb_enriched_at IS NULL
-                   OR NOT EXISTS (SELECT 1 FROM movie_tmdb_links tl WHERE tl.imdb_id = m.imdb_id)
-               )
+               AND m.tmdb_enriched_at IS NULL
              ORDER BY
-                 CASE WHEN m.tmdb_enriched_at IS NULL THEN 0 ELSE 1 END ASC,
                  COALESCE(l.watched, 0) DESC,
                  m.composite_score DESC NULLS LAST,
                  m.imdb_id ASC
@@ -953,5 +950,81 @@ mod tests {
         assert!(db.needs_omdb_enrichment("tt1856101", i64::MAX).unwrap());
         db.stamp_omdb_not_found("tt1856101").unwrap();
         assert!(!db.needs_omdb_enrichment("tt1856101", i64::MAX).unwrap());
+    }
+
+    #[test]
+    fn stamp_tmdb_not_found_and_empty_links_do_not_requeue_library_tmdb() {
+        let db = Database::open_in_memory().unwrap();
+        let scoring = ScoringConfig::default();
+
+        db.bulk_upsert_imdb_movies(
+            &[
+                crate::db::movies::ImdbMovieInput {
+                    imdb_id: "tt9000001".into(),
+                    title: "No TMDB Match".into(),
+                    original_title: None,
+                    year: Some(2024),
+                    runtime_min: Some(90),
+                    genres: vec!["Drama".into()],
+                    imdb_rating: 7.1,
+                    imdb_votes: 800,
+                },
+                crate::db::movies::ImdbMovieInput {
+                    imdb_id: "tt9000002".into(),
+                    title: "Zero TMDB Recs".into(),
+                    original_title: None,
+                    year: Some(2024),
+                    runtime_min: Some(95),
+                    genres: vec!["Drama".into()],
+                    imdb_rating: 7.4,
+                    imdb_votes: 900,
+                },
+            ],
+            &scoring,
+        )
+        .unwrap();
+
+        let conn = db.conn().unwrap();
+        conn.execute(
+            "INSERT INTO library_state (imdb_id, in_arr, has_file, synced_at) VALUES ('tt9000001', 1, 1, '2026-12-17T00:00:00Z'), ('tt9000002', 1, 1, '2026-12-17T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+
+        assert_eq!(db.list_library_movies_needing_tmdb(10).unwrap().len(), 2);
+
+        // 1. Stamping a TMDB 404 / no-match must permanently remove it from library TMDB queue.
+        db.stamp_tmdb_not_found("tt9000001").unwrap();
+        // 2. Saving a valid TMDB match with zero recommendations must also remove it permanently.
+        db.save_tmdb_enrichment(
+            &TmdbEnrichmentInput {
+                imdb_id: "tt9000002".into(),
+                tmdb_id: 999999,
+                title: Some("Zero TMDB Recs".into()),
+                original_title: None,
+                year: Some(2024),
+                runtime_min: Some(95),
+                genres: vec!["Drama".into()],
+                countries: vec!["US".into()],
+                original_lang: Some("en".into()),
+                poster_path: None,
+                backdrop_path: None,
+                overview: None,
+                tagline: None,
+                tmdb_collection_id: None,
+                tmdb_collection_name: None,
+                tmdb_collection_poster: None,
+                tmdb_rating: Some(7.0),
+                tmdb_votes: Some(10),
+                credits: vec![],
+                keywords: vec![],
+                recommended_tmdb_ids: vec![],
+            },
+            &scoring,
+        )
+        .unwrap();
+
+        assert!(db.list_library_movies_needing_tmdb(10).unwrap().is_empty());
     }
 }

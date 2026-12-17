@@ -2,6 +2,12 @@
 
 All notable changes to CineGraph are documented in this file.
 
+## [0.1.4] - 2026-12-17
+
+### Fixed
+- **TMDB Enrichment Infinite Retry Loop:** Removed the `NOT EXISTS (SELECT 1 FROM movie_tmdb_links ...)` condition from `list_library_movies_needing_tmdb` that bypassed `stamp_tmdb_not_found`, stopping unmatchable or recommendation-less library films from endlessly re-running `TMDB enriched 0/1 (failed: 0) 100%`.
+- **Discover `Missing` / Library Filter Vote Floor:** Auto-clear the untouched default `Votes ≥ 5000` catalog floor when toggling library-scoped pills (`Missing`, `Downloading`, `In Library`, `Watched`, `Unwatched`) or searching by title so lower-vote library and missing films are never hidden behind `0 films`.
+
 ## [0.1.3] - 2026-12-17
 
 ### Changed

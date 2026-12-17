@@ -114,12 +114,26 @@ const visibleMissingBatchItems = computed(() =>
     })),
 );
 
+const DEFAULT_CATALOG_MIN_VOTES = 5000;
+const minVotesAutoCleared = ref(false);
+const minVotesTouchedByUser = ref(false);
+
+function hasLibraryScopeFilter(): boolean {
+  return (
+    filters.inLibrary ||
+    filters.missingNotDownloading ||
+    filters.downloading ||
+    filters.watched ||
+    filters.unwatched
+  );
+}
+
 const filters = reactive({
   q: '',
   genre: '',
   yearMin: '' as string | number,
   yearMax: '' as string | number,
-  minVotes: 5000 as number | string,
+  minVotes: DEFAULT_CATALOG_MIN_VOTES as number | string,
   maxVotes: '' as string | number,
   runtimeMin: '' as string | number,
   runtimeMax: '' as string | number,
@@ -274,12 +288,18 @@ async function loadMeta() {
 }
 
 function buildQueryParams(offsetOverride?: number): BrowseQueryParams {
+  const trimmedQ = filters.q.trim();
+  const parsedMinVotes = parseFiniteNumber(filters.minVotes);
+  const effectiveMinVotes =
+    trimmedQ.length > 0 && !minVotesTouchedByUser.value && parsedMinVotes === DEFAULT_CATALOG_MIN_VOTES
+      ? null
+      : parsedMinVotes;
   return {
-    q: filters.q.trim() || undefined,
+    q: trimmedQ || undefined,
     genre: filters.genre || undefined,
     year_min: parseFiniteNumber(filters.yearMin),
     year_max: parseFiniteNumber(filters.yearMax),
-    min_votes: parseFiniteNumber(filters.minVotes),
+    min_votes: effectiveMinVotes,
     max_votes: parseFiniteNumber(filters.maxVotes),
     runtime_min: parseFiniteNumber(filters.runtimeMin),
     runtime_max: parseFiniteNumber(filters.runtimeMax),
@@ -506,6 +526,8 @@ function applyViewPreset(key: string, preset: Partial<BrowseQueryParams>) {
   filters.yearMin = preset.year_min ?? '';
   filters.yearMax = preset.year_max ?? '';
   filters.minVotes = preset.min_votes ?? '';
+  minVotesTouchedByUser.value = false;
+  minVotesAutoCleared.value = false;
   filters.maxVotes = preset.max_votes ?? '';
   filters.runtimeMin = preset.runtime_min ?? '';
   filters.runtimeMax = preset.runtime_max ?? '';
@@ -665,12 +687,35 @@ function toggleFlag(
   }
   if (key === 'unwatched' && filters.unwatched) filters.watched = false;
   if (key === 'watched' && filters.watched) filters.unwatched = false;
+  // Auto-clear the untouched default 5,000-vote catalog floor when scoping to user library states
+  // (so low-vote missing/owned/watched films aren't hidden behind "0 films"), and restore it if cleared.
+  if (hasLibraryScopeFilter()) {
+    if (!minVotesTouchedByUser.value && parseFiniteNumber(filters.minVotes) === DEFAULT_CATALOG_MIN_VOTES) {
+      filters.minVotes = '';
+      minVotesAutoCleared.value = true;
+    }
+  } else if (
+    minVotesAutoCleared.value &&
+    !minVotesTouchedByUser.value &&
+    parseFiniteNumber(filters.minVotes) === null
+  ) {
+    filters.minVotes = DEFAULT_CATALOG_MIN_VOTES;
+    minVotesAutoCleared.value = false;
+  }
+  scheduleLoad(true);
+}
+
+function handleMinVotesInput() {
+  minVotesTouchedByUser.value = true;
+  minVotesAutoCleared.value = false;
   scheduleLoad(true);
 }
 
 function resetFilters() {
   clearDebounce();
   activeViewKey.value = null;
+  minVotesTouchedByUser.value = false;
+  minVotesAutoCleared.value = false;
   filters.q = '';
   filters.genre = '';
   filters.yearMin = '';
@@ -1223,7 +1268,8 @@ onUnmounted(() => {
           type="number"
           min="0"
           step="500"
-          @input="scheduleLoad(true)"
+          placeholder="0"
+          @input="handleMinVotesInput"
           class="w-14 bg-transparent text-xs text-zinc-100 placeholder-zinc-600 tabular-nums focus:outline-none"
         />
       </div>
