@@ -324,7 +324,7 @@ pub async fn apply_quality_profile(
     let known_profile_names = state.radarr_profile_names().await;
 
     // Validate all inputs & connector targets up front before dry-run or live writes
-    let mut validated = Vec::with_capacity(payload.items.len().min(MAX_BATCH_PROFILE_SWITCHES));
+    let mut validated = Vec::new();
     for item in payload.items {
         let imdb_id = parse_valid_imdb_id(&item.imdb_id)
             .ok_or_else(|| ApiError::bad_request("invalid imdb_id format"))?;
@@ -596,7 +596,7 @@ pub async fn set_monitored_batch(
         )));
     }
 
-    let mut validated = Vec::with_capacity(payload.items.len().min(MAX_BATCH_PROFILE_SWITCHES));
+    let mut validated = Vec::new();
     for item in payload.items {
         let imdb_id = parse_valid_imdb_id(&item.imdb_id)
             .ok_or_else(|| ApiError::bad_request("invalid imdb_id format"))?;

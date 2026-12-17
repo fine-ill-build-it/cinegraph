@@ -319,7 +319,7 @@ pub async fn add_items_to_jellyfin_collection(
         )));
     }
 
-    let mut clean_ids = Vec::with_capacity(payload.imdb_ids.len().min(MAX_AD_HOC_COLLECTION_ITEMS));
+    let mut clean_ids = Vec::new();
     for raw in payload.imdb_ids {
         let valid = crate::db::library::parse_valid_imdb_id(&raw)
             .ok_or_else(|| ApiError::bad_request("invalid imdb_id format"))?;

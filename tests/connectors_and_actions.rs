@@ -1408,6 +1408,13 @@ async fn connectors_sync_actions_transfers_and_jellyfin_collections_end_to_end()
     )
     .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
+    // Ensure any detached post-library-sync auto-collection task has released the single-flight lock.
+    for _ in 0..50 {
+        if let Some(_g) = state.jobs.try_acquire_job("jellyfin_collections") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
     let (st, _) = send_json(
         &app,
         Method::POST,
