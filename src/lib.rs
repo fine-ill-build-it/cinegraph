@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! CineGraph core library: HTTP/SSE/MCP server, SQLite WAL/FTS5 persistence,
 //! deterministic discovery/calibration/graph/transfer engines, `*arr`/media connectors,
 //! and untrusted-input parsers.

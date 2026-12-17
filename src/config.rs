@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Application configuration, environment overrides, URL validation, and redacted secret handling.
 
 use std::env;

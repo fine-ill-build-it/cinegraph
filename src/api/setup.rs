@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 use axum::Json;
 use axum::extract::State;
 use serde::{Deserialize, Serialize};

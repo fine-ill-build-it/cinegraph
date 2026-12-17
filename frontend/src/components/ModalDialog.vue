@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 CineGraph contributors -->
 <script setup lang="ts">
 import { nextTick, onUnmounted, ref, watch } from 'vue';
 

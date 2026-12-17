@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Faceted library browsing API with natural A-Z letter jump counts, strict downloaded-quality sorting, and transfer flag filters.
 
 use std::cmp::Ordering;

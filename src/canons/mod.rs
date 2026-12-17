@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Bundled and drop-in festival, award, and film-movement Canon packs with owned/watched completion tracking.
 
 use std::collections::hash_map::DefaultHasher;

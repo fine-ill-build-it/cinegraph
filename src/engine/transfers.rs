@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Deterministic Transfer & Edition Library Auditor, edition token parser, Disk Hogs estimator, and Sync Drift detector.
 
 use std::collections::HashMap;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};

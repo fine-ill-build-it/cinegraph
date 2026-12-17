@@ -2,6 +2,15 @@
 
 All notable changes to CineGraph are documented in this file.
 
+## [0.1.5] - 2026-12-17
+
+### Security & Hardening
+- **OpenSSF Best Practices Silver** achieved (`>= 91%` Rust line coverage, `>= 87%` region coverage, 104 unit/integration tests, 4 continuous `cargo-fuzz` targets).
+- Enforced `#![forbid(unsafe_code)]` across `src/lib.rs` and `src/main.rs`, `[profile.release] overflow-checks = true`, Linux ELF Full RELRO + PIE (`-Wl,-z,relro,-z,now`), and deterministic `SOURCE_DATE_EPOCH` release tarballs.
+- Added `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, and `Permissions-Policy` HTTP security headers (including on `403` CSRF rejections).
+- Fixed extreme-year/runtime integer-overflow edge cases in `Pull the Thread` and `Library Auditor`, deduplicated duplicate `tconst` rows during IMDb `.tsv.gz` ingestion, and cleared CodeQL batch allocation warnings.
+- Added `SPDX-License-Identifier: MIT` and copyright headers across all source files, plus `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `ROADMAP.md`, `docs/architecture.md`, and formal Code Review Standards in `CONTRIBUTING.md`.
+
 ## [0.1.4] - 2026-12-17
 
 ### Fixed

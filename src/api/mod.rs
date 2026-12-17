@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 pub mod actions;
 pub mod browse;
 pub mod calibrate;

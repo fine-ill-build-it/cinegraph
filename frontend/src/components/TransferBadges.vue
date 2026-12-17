@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 CineGraph contributors -->
 <script setup lang="ts">
 import { computed, useAttrs } from 'vue';
 import type {

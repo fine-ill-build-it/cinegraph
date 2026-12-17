@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Secret-free portable JSON backup and OWASP CWE-1236-hardened Letterboxd CSV export endpoints.
 
 use axum::extract::State;

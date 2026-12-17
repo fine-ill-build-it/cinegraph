@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Deterministic Bayesian multi-source composite scoring, audience-vs-critic weighting, and Serendipity Dial.
 
 use serde::{Deserialize, Serialize};
