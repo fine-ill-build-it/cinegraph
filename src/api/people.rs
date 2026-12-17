@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Person & filmography API returning role breakdowns, ownership/watch stats, and scored catalog credits.
 
 use std::collections::{BTreeMap, HashMap};

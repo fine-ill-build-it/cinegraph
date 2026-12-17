@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 import { reactive } from 'vue';
 import { grabMovie } from '../api/client';
 

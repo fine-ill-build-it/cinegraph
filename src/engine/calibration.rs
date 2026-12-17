@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Critic polarization metrics, Z-score Pearson shrinkage matching, active-learning calibration, and Following predictions.
 
 use std::collections::{HashMap, HashSet};

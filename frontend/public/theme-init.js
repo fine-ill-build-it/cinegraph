@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 (function () {
   try {
     var pref = localStorage.getItem('cinegraph:theme') || 'system';

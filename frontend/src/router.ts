@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 import { createRouter, createWebHistory } from 'vue-router';
 import DiscoverView from './views/DiscoverView.vue';
 

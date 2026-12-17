@@ -122,3 +122,14 @@ cargo +nightly fuzz run media_tokens -- -max_total_time=30
 - **No Blocking I/O on Async Workers:** Wrap all synchronous SQLite (`rusqlite`) and heavy CPU work in `tokio::task::spawn_blocking`.
 - **Secrets Safety:** Wrap all API keys/tokens in `SecretString`; never log, serialize to API responses, or include secrets in exports.
 - **POSIX Shell Scripts:** Keep helper scripts under `scripts/` pure POSIX `.sh` passing `shellcheck -s sh`.
+- **SPDX License & Copyright Headers:** Every source file must begin with `SPDX-License-Identifier: MIT` and `Copyright (c) 2026 CineGraph contributors`.
+
+### Code Review Standards
+
+Every pull request targeting `main` undergoes automated verification and human review against a concrete checklist before merge:
+
+1. **Automated Gates (Mandatory):** All 8 required CI and CodeQL checks (`Frontend`, `Backend` including `cargo fmt --check`, `clippy -D warnings`, `cargo test`, and `>= 90%` line / `>= 80%` region coverage, `Vulnerability/License/Secret Scan`, `Checkov`, `Docker Build / Smoke / Trivy / SBOM`, and `CodeQL` across Rust/TS/Actions) must pass with zero new alerts.
+2. **Correctness & Determinism:** No panics on untrusted input (`unwrap`/`expect` avoided on request/ingest paths), overflow-safe arithmetic, parameterized SQL/FTS5 queries, and deterministic scoring/audit outputs.
+3. **Security Boundaries:** CSRF/Origin enforcement preserved on mutating routes, SSRF IP/DNS pinning preserved on external fetches, dry-run defaults on bulk writes, `SecretString` redaction, and zero leaked secrets in exports or logs.
+4. **Test & Diff Quality:** Behavioral tests (not tautologies) covering new logic and error paths, clean minimal diffs, DCO `Signed-off-by:` trailer present, and updated docs (`README.md`, `CHANGELOG.md`, `docs/architecture.md`) when behavior changes.
+5. **Accessibility (UI Changes):** Verified WCAG AA contrast, keyboard navigation, focus handling, and mobile layout across Light and Dark themes.

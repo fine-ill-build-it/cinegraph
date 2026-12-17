@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Deterministic "Tonight Picker" dealing 3 runtime-bounded, director-diverse owned unwatched recommendations.
 
 use std::collections::HashMap;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Incomplete Franchise / Trilogy Radar surfacing partially-owned TMDB collections with missing entries.
 
 use std::hash::{Hash, Hasher};

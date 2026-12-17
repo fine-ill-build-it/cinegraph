@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Unified connector traits and clients for Radarr v3, Scryer GraphQL, Jellyfin, Plex, and Emby.
 
 pub mod emby;

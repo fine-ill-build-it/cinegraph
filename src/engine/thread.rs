@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Deterministic 6-edge "Pull the Thread" film graph traversal with diversity caps and optional 2-hop bridge discovery.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

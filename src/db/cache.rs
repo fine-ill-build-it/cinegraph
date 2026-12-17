@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Lock-free generational snapshot caches for hot catalog, genome, calibration, and library queries.
 
 use std::any::Any;

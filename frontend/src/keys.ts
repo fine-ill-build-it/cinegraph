@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 import type { InjectionKey, Ref } from 'vue';
 import type { JobEvent } from './api/client';
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Zero-AI TF-IDF Taste Genome profiling, Filmography Gap detection, and Country/Decade Blindspot Radar.
 
 use std::cmp::Ordering;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 CineGraph contributors
+
 //! Built-in Model Context Protocol (MCP) server exposed over both `stdio` (`cinegraph mcp`) and HTTP (`POST /mcp`).
 
 use axum::Json;
