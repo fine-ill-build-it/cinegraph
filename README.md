@@ -98,6 +98,7 @@ Open **`http://127.0.0.1:7424`** — the first-run **Setup Wizard** guides you t
 - **[`CONTRIBUTING.md`](CONTRIBUTING.md)** — DCO sign-off, test/coverage & accessibility standards, fuzzing, and community data PRs
 - **[`SECURITY.md`](SECURITY.md)** — Supported versions, disclosure timeline, hardening guidance, and private vulnerability reporting
 - **[`GOVERNANCE.md`](GOVERNANCE.md)** — Maintainership model, decision-making, release cadence, and continuity plan
+- **[`ROADMAP.md`](ROADMAP.md)** — 12-month roadmap and explicit non-goals
 - **[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)** — Community standards (Contributor Covenant v2.1)
 - **[`CHANGELOG.md`](CHANGELOG.md)** — Release history
 - **[`config.example.toml`](config.example.toml)** — Full annotated configuration & environment variable reference

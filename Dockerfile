@@ -23,7 +23,8 @@ COPY data/critics_registry.json ./data/critics_registry.json
 COPY data/transfers.json ./data/transfers.json
 COPY src/ ./src/
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
-RUN cargo build --release --locked \
+RUN RUSTFLAGS="-C relocation-model=pic -C link-arg=-Wl,-z,relro,-z,now" \
+    cargo build --release --locked \
     && chmod 0555 /app/target/release/cinegraph \
     && mkdir -p /stage/app/data /stage/app/config /stage/app/canons \
     && chmod 0750 /stage/app/data /stage/app/config /stage/app/canons \

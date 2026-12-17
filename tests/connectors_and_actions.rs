@@ -319,14 +319,20 @@ async fn start_mock_connectors() -> (String, MockState) {
                  Path(cid): Path<String>,
                  Query(q): Query<HashMap<String, String>>| async move {
                     if let Some(ids) = q.get("ids") {
-                        let entry = st.collection_items.lock().unwrap().entry(cid).or_default().clone();
+                        let entry = st
+                            .collection_items
+                            .lock()
+                            .unwrap()
+                            .entry(cid.clone())
+                            .or_default()
+                            .clone();
                         let mut next = entry;
                         for id in ids.split(',').filter(|x| !x.is_empty()) {
                             if !next.iter().any(|e| e == id) {
                                 next.push(id.to_string());
                             }
                         }
-                        st.collection_items.lock().unwrap().insert("col-created-1".into(), next);
+                        st.collection_items.lock().unwrap().insert(cid, next);
                     }
                     StatusCode::NO_CONTENT
                 },
@@ -412,6 +418,32 @@ async fn start_mock_connectors() -> (String, MockState) {
                 }))
             }),
         )
+        .route(
+            "/imdb/title.ratings.tsv.gz",
+            get(|| async {
+                use flate2::{Compression, write::GzEncoder};
+                use std::io::Write;
+                let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+                enc.write_all(b"tconst\taverageRating\tnumVotes\ntt0103064\t8.6\t1200000\n")
+                    .unwrap();
+                (StatusCode::OK, enc.finish().unwrap())
+            }),
+        )
+        .route(
+            "/imdb/title.basics.tsv.gz",
+            get(|| async {
+                use flate2::{Compression, write::GzEncoder};
+                use std::io::Write;
+                let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+                enc.write_all(
+                    b"tconst\ttitleType\tprimaryTitle\toriginalTitle\tisAdult\tstartYear\tendYear\truntimeMinutes\tgenres\n\
+                      tt0103064\tmovie\tTerminator 2: Judgment Day\tTerminator 2: Judgment Day\t0\t1991\t\\N\t137\tAction,Sci-Fi\n",
+                )
+                .unwrap();
+                (StatusCode::OK, enc.finish().unwrap())
+            }),
+        )
+        .fallback(|| async { (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "mock upstream error" }))) })
         .with_state(ms.clone());
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -445,6 +477,32 @@ async fn send_json(
     let parsed: Value = serde_json::from_slice(&bytes)
         .unwrap_or_else(|_| json!({ "_raw": String::from_utf8_lossy(&bytes).to_string() }));
     (status, parsed)
+}
+
+async fn wait_for_job(
+    rx: &mut tokio::sync::broadcast::Receiver<cinegraph::ingest::JobEvent>,
+    job_id: &str,
+) -> cinegraph::ingest::JobStatus {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            match rx.recv().await {
+                Ok(ev)
+                    if ev.job_id == job_id
+                        && matches!(
+                            ev.status,
+                            cinegraph::ingest::JobStatus::Completed
+                                | cinegraph::ingest::JobStatus::Failed
+                        ) =>
+                {
+                    return ev.status;
+                }
+                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => panic!("job broadcast closed while waiting for {job_id}"),
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("timed out waiting for job {job_id}"))
 }
 
 #[tokio::test]
@@ -791,6 +849,33 @@ async fn connectors_sync_actions_transfers_and_jellyfin_collections_end_to_end()
     .await;
     assert_eq!(st, StatusCode::OK, "import collection failed: {imported}");
 
+    let (st, imported_pull) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/collections/jellyfin/import",
+        Some(json!({
+            "jellyfin_collection_id": "col-remote-pull",
+            "collection_name": "Remote Pull Only",
+            "sync_mode": "pull_only",
+            "auto_sync": true
+        })),
+    )
+    .await;
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "pull_only import failed: {imported_pull}"
+    );
+    let pull_id = imported_pull["id"].as_i64().unwrap();
+    let (st, pull_synced) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/collections/jellyfin/{pull_id}/sync"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "pull_only sync failed: {pull_synced}");
+
     let (st, upserted) = send_json(
         &app,
         Method::PUT,
@@ -979,58 +1064,111 @@ async fn connectors_sync_actions_transfers_and_jellyfin_collections_end_to_end()
     .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
 
-    // 10. Trigger async sync endpoints (/sync/library, /sync/enrich) & live auto-pull with mock Radarr
+    // 10. Trigger async sync endpoints (/sync/library) & live auto-pull with mock Radarr
+    let mut job_rx = state.jobs.subscribe();
     let (st, lib_trig) = send_json(
         &app,
         Method::POST,
         "/api/v1/sync/library",
-        Some(json!({ "source": "radarr" })),
+        Some(json!({ "target": "radarr" })),
     )
     .await;
-    assert!(
-        st == StatusCode::ACCEPTED || st == StatusCode::OK,
-        "sync/library: {lib_trig}"
+    assert_eq!(st, StatusCode::OK, "sync/library failed: {lib_trig}");
+    let lib_job_id = lib_trig["job_id"].as_str().unwrap();
+    assert_eq!(
+        wait_for_job(&mut job_rx, lib_job_id).await,
+        cinegraph::ingest::JobStatus::Completed
     );
 
-    // Seed critics + user rating + Auto-Pull rule and execute live dry_run=false against mock Radarr
-    let _ = send_json(
+    // Seed 3 extra films (Before Sunset unowned + Godfather I/II rated) so critic overlap reaches >= 5
+    // and live POST /api/v1/autopull/run (`dry_run: false`) executes add_movie & mark_arr_grabbed.
+    state
+        .db
+        .bulk_upsert_imdb_movies(
+            &[
+                ImdbMovieInput {
+                    imdb_id: "tt0381681".into(),
+                    title: "Before Sunset".into(),
+                    original_title: None,
+                    year: Some(2004),
+                    runtime_min: Some(80),
+                    genres: vec!["Drama".into(), "Romance".into()],
+                    imdb_rating: 8.1,
+                    imdb_votes: 290_000,
+                },
+                ImdbMovieInput {
+                    imdb_id: "tt0068646".into(),
+                    title: "The Godfather".into(),
+                    original_title: None,
+                    year: Some(1972),
+                    runtime_min: Some(175),
+                    genres: vec!["Crime".into(), "Drama".into()],
+                    imdb_rating: 9.2,
+                    imdb_votes: 2_000_000,
+                },
+                ImdbMovieInput {
+                    imdb_id: "tt0071562".into(),
+                    title: "The Godfather Part II".into(),
+                    original_title: None,
+                    year: Some(1974),
+                    runtime_min: Some(202),
+                    genres: vec!["Crime".into(), "Drama".into()],
+                    imdb_rating: 9.0,
+                    imdb_votes: 1_400_000,
+                },
+            ],
+            &state.config().scoring,
+        )
+        .unwrap();
+    let (st, imp_res) = send_json(
         &app,
         Method::POST,
         "/api/v1/critics/import",
         Some(json!({
             "content": r#"{"critics":[{"critic_id":"c1","name":"C1"}],"reviews":[
                 {"critic_id":"c1","imdb_id":"tt0103064","score_0_100":90},
-                {"critic_id":"c1","imdb_id":"tt0062622","score_0_100":80},
+                {"critic_id":"c1","imdb_id":"tt0062622","score_0_100":72},
                 {"critic_id":"c1","imdb_id":"tt0133093","score_0_100":95},
-                {"critic_id":"c1","imdb_id":"tt0112471","score_0_100":96}
+                {"critic_id":"c1","imdb_id":"tt0068646","score_0_100":98},
+                {"critic_id":"c1","imdb_id":"tt0071562","score_0_100":65},
+                {"critic_id":"c1","imdb_id":"tt0381681","score_0_100":96}
             ]}"#
         })),
     )
     .await;
+    assert_eq!(st, StatusCode::OK, "critics import failed: {imp_res}");
     for (id, sc) in [
         ("tt0103064", 90.0),
-        ("tt0062622", 80.0),
+        ("tt0062622", 72.0),
         ("tt0133093", 95.0),
+        ("tt0068646", 98.0),
+        ("tt0071562", 65.0),
     ] {
-        let _ = send_json(
+        let (st, rate_res) = send_json(
             &app,
             Method::POST,
             "/api/v1/calibrate/rate",
             Some(json!({ "imdb_id": id, "score_0_100": sc })),
         )
         .await;
+        assert_eq!(st, StatusCode::OK, "rate {id} failed: {rate_res}");
     }
-    let _ = send_json(
+    let (st, rule_res) = send_json(
         &app,
         Method::POST,
         "/api/v1/autopull/rules",
         Some(json!({
             "name": "Auto Grab",
             "enabled": true,
-            "rule": { "min_predicted_score": 70.0, "min_endorsing_critics": 1, "min_critic_score": 70.0 }
+            "rule": { "min_predicted_score": 70.0, "min_matched_critics": 1, "min_critic_score": 70.0, "max_grabs_per_run": 5 }
         })),
     )
     .await;
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "create autopull rule failed: {rule_res}"
+    );
     let (st, live_ap) = send_json(
         &app,
         Method::POST,
@@ -1040,9 +1178,43 @@ async fn connectors_sync_actions_transfers_and_jellyfin_collections_end_to_end()
     .await;
     assert_eq!(st, StatusCode::OK, "live autopull failed: {live_ap}");
     assert_eq!(live_ap["dry_run"], false);
+    assert_eq!(
+        live_ap["grabbed"].as_u64(),
+        Some(2),
+        "expected unowned Godfather + Before Sunset to be auto-grabbed: {live_ap}"
+    );
+    assert!(
+        live_ap["matched_candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["imdb_id"] == "tt0381681" && c["grabbed"] == true)
+    );
 
-    // 11. MCP grab_movie against mock Radarr
-    let (st, mcp_grab) = send_json(
+    // 11. MCP over HTTP: verify read-only audit_library_transfers returns synced Radarr state,
+    //     and unknown/write tools return result.isError == true.
+    let (st, mcp_audit) = send_json(
+        &app,
+        Method::POST,
+        "/mcp",
+        Some(json!({
+            "jsonrpc": "2.0",
+            "id": 98,
+            "method": "tools/call",
+            "params": {
+                "name": "audit_library_transfers",
+                "arguments": {}
+            }
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "mcp audit failed: {mcp_audit}");
+    assert!(mcp_audit["result"]["isError"].is_null());
+    let audit_payload: Value =
+        serde_json::from_str(mcp_audit["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(audit_payload["total_owned_movies"].as_u64().unwrap() >= 1);
+
+    let (st, mcp_unknown) = send_json(
         &app,
         Method::POST,
         "/mcp",
@@ -1052,13 +1224,271 @@ async fn connectors_sync_actions_transfers_and_jellyfin_collections_end_to_end()
             "method": "tools/call",
             "params": {
                 "name": "grab_movie",
-                "arguments": { "imdb_id": "tt0112471", "title": "Before Sunrise", "year": 1995, "target": "radarr" }
+                "arguments": { "imdb_id": "tt0112471" }
             }
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "mcp grab failed: {mcp_grab}");
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(mcp_unknown["result"]["isError"], true);
 
-    // Brief yield so any background sync/batch job finishes cleanly against mock server before test exits
-    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    // 12. Exercise grab-batch with a transfer-guide-only movie (not in `movies`), an unknown movie
+    //     fallback, min_score filtering, and non-numeric Radarr ID validation in apply-profile.
+    let (st, batch_mixed) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/grab-batch",
+        Some(json!({
+            "items": [
+                { "imdb_id": "tt0078748", "title": "Alien" },
+                { "imdb_id": "tt9876543", "title": "Brand New Indie", "year": 2025 },
+                { "imdb_id": "tt0103064" }
+            ],
+            "min_score": 60.0,
+            "confirm": false,
+            "target": "radarr"
+        })),
+    )
+    .await;
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "mixed batch preview failed: {batch_mixed}"
+    );
+
+    let (st, batch_no_floor) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/grab-batch",
+        Some(json!({
+            "items": [
+                { "imdb_id": "tt0078748" },
+                { "imdb_id": "tt9876543", "title": "Fallback Title", "year": 2025 }
+            ],
+            "confirm": false,
+            "target": "radarr"
+        })),
+    )
+    .await;
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "batch no-floor preview failed: {batch_no_floor}"
+    );
+    assert_eq!(batch_no_floor["candidates"].as_array().unwrap().len(), 2);
+
+    // Radarr apply-profile rejects non-numeric arr_id / profile_id
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/apply-profile",
+        Some(json!({
+            "items": [{ "imdb_id": "tt0103064", "arr_id": "not-a-num", "profile_id": "2", "target": "radarr" }],
+            "confirm": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Unsupported target rejected cleanly
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/apply-profile",
+        Some(json!({
+            "items": [{ "imdb_id": "tt0103064", "arr_id": "1", "profile_id": "2", "target": "sonarr" }],
+            "confirm": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Exercise Jellyfin & Emby auto-user-id discovery (`user_id = ""`) and all single-target library syncs
+    let mut cfg_auto = (*state.config()).clone();
+    cfg_auto.jellyfin.user_id = String::new();
+    cfg_auto.emby.user_id = String::new();
+    state.replace_config(cfg_auto);
+    let jf_client = cinegraph::connectors::jellyfin::JellyfinClient::new(
+        Client::new(),
+        &state.config().jellyfin,
+    );
+    assert!(jf_client.health_check().await.unwrap().ok);
+    assert!(!jf_client.fetch_movies().await.unwrap().is_empty());
+
+    let emby_client =
+        cinegraph::connectors::emby::EmbyClient::new(Client::new(), &state.config().emby);
+    assert!(emby_client.health_check().await.unwrap().ok);
+    assert!(!emby_client.fetch_movies().await.unwrap().is_empty());
+
+    for target in ["scryer", "jellyfin", "plex", "emby", "all"] {
+        let (st, res) = send_json(
+            &app,
+            Method::POST,
+            "/api/v1/sync/library",
+            Some(json!({ "target": target })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "sync/library target={target}: {res}");
+        let jid = res["job_id"].as_str().unwrap();
+        assert_eq!(
+            wait_for_job(&mut job_rx, jid).await,
+            cinegraph::ingest::JobStatus::Completed
+        );
+    }
+
+    // 13. Live POST /api/v1/sync/imdb against mock server + Scryer grab + upstream HTTP 500 error handling
+    let mut cfg_imdb = (*state.config()).clone();
+    cfg_imdb.imdb.base_url = format!("{base}/imdb");
+    state.replace_config(cfg_imdb);
+    let (st, imdb_job) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/sync/imdb",
+        Some(json!({ "min_votes": 500 })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "sync/imdb failed: {imdb_job}");
+    assert_eq!(
+        wait_for_job(&mut job_rx, imdb_job["job_id"].as_str().unwrap()).await,
+        cinegraph::ingest::JobStatus::Completed
+    );
+
+    // Grab via Scryer GraphQL connector
+    let (st, scryer_grab) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/grab",
+        Some(json!({
+            "imdb_id": "tt0381681",
+            "title": "Before Sunset",
+            "year": 2004,
+            "target": "scryer"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "scryer grab failed: {scryer_grab}");
+
+    // Point connectors at `/fail` (returns HTTP 500) to exercise error-handling branches cleanly
+    let mut cfg_fail = (*state.config()).clone();
+    cfg_fail.imdb.base_url = format!("{base}/fail/imdb");
+    cfg_fail.radarr.url = format!("{base}/fail/radarr");
+    cfg_fail.jellyfin.url = format!("{base}/fail/jellyfin");
+    cfg_fail.jellyfin.user_id = "user-1".into();
+    cfg_fail.scryer.url = format!("{base}/fail/scryer");
+    cfg_fail.plex.url = format!("{base}/fail/plex");
+    cfg_fail.emby.url = format!("{base}/fail/emby");
+    state.replace_config(cfg_fail);
+
+    let (st, fail_imdb) = send_json(&app, Method::POST, "/api/v1/sync/imdb", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        wait_for_job(&mut job_rx, fail_imdb["job_id"].as_str().unwrap()).await,
+        cinegraph::ingest::JobStatus::Failed
+    );
+
+    let (st, test_fail) = send_json(&app, Method::POST, "/api/v1/connectors/test", None).await;
+    assert_eq!(st, StatusCode::OK);
+    let fail_results = test_fail.as_array().unwrap();
+    assert!(!fail_results.is_empty());
+    assert!(
+        fail_results.iter().all(|r| r["ok"] == false),
+        "expected all failing connectors to report ok=false: {test_fail}"
+    );
+    let emby_fail =
+        cinegraph::connectors::emby::EmbyClient::new(Client::new(), &state.config().emby);
+    assert!(emby_fail.fetch_movies().await.is_err());
+    let plex_fail =
+        cinegraph::connectors::plex::PlexClient::new(Client::new(), &state.config().plex);
+    assert!(plex_fail.fetch_movies().await.is_err());
+    let (st, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/collections/jellyfin/remote",
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/collections/jellyfin/add-items",
+        Some(json!({ "collection_name": "Fail Col", "imdb_ids": ["tt0103064"], "confirm": true })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, sync_all_fail) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/collections/jellyfin/sync-all",
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let sync_all_rows = sync_all_fail.as_array().unwrap();
+    assert!(!sync_all_rows.is_empty());
+    assert!(
+        sync_all_rows.iter().all(|r| r["synced"] == false),
+        "expected sync-all against HTTP 500 to report synced=false: {sync_all_fail}"
+    );
+
+    let (st, prof_fail) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/apply-profile",
+        Some(json!({
+            "items": [{ "imdb_id": "tt0103064", "arr_id": "101", "profile_id": "2", "target": "radarr" }],
+            "confirm": true,
+            "trigger_search": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(prof_fail["updated"], 0);
+    assert_eq!(prof_fail["failed"], 1);
+    let (st, mon_fail) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/set-monitored",
+        Some(json!({
+            "items": [{ "imdb_id": "tt0103064", "arr_id": "101", "target": "radarr" }],
+            "monitored": true,
+            "confirm": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(mon_fail["updated"], 0);
+    assert_eq!(mon_fail["failed"], 1);
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/search-missing",
+        Some(json!({ "items": [{ "imdb_id": "tt0103064", "arr_id": "101", "target": "radarr" }] })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/rescan-movies",
+        Some(json!({ "items": [{ "imdb_id": "tt0103064", "arr_id": "101", "target": "radarr" }] })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/actions/releases?arr_id=101&imdb_id=tt0103064&target=radarr",
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/grab-release",
+        Some(json!({ "guid": "g1", "indexer_id": 1, "target": "radarr" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
 }

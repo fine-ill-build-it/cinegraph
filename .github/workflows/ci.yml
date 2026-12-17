@@ -98,8 +98,8 @@ jobs:
       - name: Unit & integration tests
         run: cargo test --locked
 
-      - name: Enforce >= 80% Rust line coverage (cargo-llvm-cov)
-        run: cargo llvm-cov --locked --summary-only --fail-under-lines 80
+      - name: Enforce >= 90% Rust line & >= 80% region coverage (cargo-llvm-cov)
+        run: cargo llvm-cov --locked --summary-only --fail-under-lines 90 --fail-under-regions 80
 
       - name: Verify POSIX shell scripts (syntax + ShellCheck)
         run: |

@@ -2,6 +2,8 @@
 //! deterministic discovery/calibration/graph/transfer engines, `*arr`/media connectors,
 //! and untrusted-input parsers.
 
+#![forbid(unsafe_code)]
+
 pub mod api;
 pub mod canons;
 pub mod config;
@@ -15,7 +17,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::extract::{Request, State};
-use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -38,6 +40,10 @@ use crate::config::is_forbidden_untangled_host;
 struct FrontendAssets;
 
 const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; img-src 'self' data: https://image.tmdb.org https://images.metahub.space; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const PERMISSIONS_POLICY: &str = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+const HEADER_COOP: HeaderName = HeaderName::from_static("cross-origin-opener-policy");
+const HEADER_CORP: HeaderName = HeaderName::from_static("cross-origin-resource-policy");
+const HEADER_PERMISSIONS_POLICY: HeaderName = HeaderName::from_static("permissions-policy");
 
 /// Builds the streaming HTTP client (bounded redirects, Untangled blocked) and the hardened
 /// connector HTTP client (no redirects, 120s upper bound).
@@ -185,48 +191,28 @@ async fn security_middleware(State(state): State<AppState>, req: Request, next: 
     let path = req.uri().path();
     let is_api_or_mcp = path.starts_with("/api/") || path == "/mcp" || path.starts_with("/mcp/");
 
-    if is_mutation && is_api_or_mcp {
+    let mut resp = if is_mutation && is_api_or_mcp {
         if let Some(raw_sfs) = req.headers().get("sec-fetch-site") {
-            let Ok(sec_fetch_site) = raw_sfs.to_str() else {
-                return (
+            match raw_sfs.to_str() {
+                Err(_) => (
                     StatusCode::FORBIDDEN,
                     Json(json!({ "error": "Invalid Sec-Fetch-Site header" })),
                 )
-                    .into_response();
-            };
-            if sec_fetch_site.eq_ignore_ascii_case("cross-site") {
-                return (
+                    .into_response(),
+                Ok(sec_fetch_site) if sec_fetch_site.eq_ignore_ascii_case("cross-site") => (
                     StatusCode::FORBIDDEN,
                     Json(json!({ "error": "Cross-site mutation blocked" })),
                 )
-                    .into_response();
+                    .into_response(),
+                Ok(_) => check_origin_or_run(&state, req, next).await,
             }
+        } else {
+            check_origin_or_run(&state, req, next).await
         }
+    } else {
+        next.run(req).await
+    };
 
-        if let Some(raw_origin) = req.headers().get(header::ORIGIN) {
-            let Ok(origin) = raw_origin.to_str() else {
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({ "error": "Invalid Origin header" })),
-                )
-                    .into_response();
-            };
-            let host = req
-                .headers()
-                .get(header::HOST)
-                .and_then(|v| v.to_str().ok());
-            let allowed = &state.config().server.cors_allowed_origins;
-            if !is_allowed_origin(origin, host, allowed) {
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({ "error": "Origin not allowed" })),
-                )
-                    .into_response();
-            }
-        }
-    }
-
-    let mut resp = next.run(req).await;
     let headers = resp.headers_mut();
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -241,7 +227,38 @@ async fn security_middleware(State(state): State<AppState>, req: Request, next: 
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(CONTENT_SECURITY_POLICY),
     );
+    headers.insert(HEADER_COOP, HeaderValue::from_static("same-origin"));
+    headers.insert(HEADER_CORP, HeaderValue::from_static("same-origin"));
+    headers.insert(
+        HEADER_PERMISSIONS_POLICY,
+        HeaderValue::from_static(PERMISSIONS_POLICY),
+    );
     resp
+}
+
+async fn check_origin_or_run(state: &AppState, req: Request, next: Next) -> Response {
+    if let Some(raw_origin) = req.headers().get(header::ORIGIN) {
+        let Ok(origin) = raw_origin.to_str() else {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": "Invalid Origin header" })),
+            )
+                .into_response();
+        };
+        let host = req
+            .headers()
+            .get(header::HOST)
+            .and_then(|v| v.to_str().ok());
+        let allowed = &state.config().server.cors_allowed_origins;
+        if !is_allowed_origin(origin, host, allowed) {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": "Origin not allowed" })),
+            )
+                .into_response();
+        }
+    }
+    next.run(req).await
 }
 
 /// Builds the full CineGraph Axum router (`/api/v1/*`, `/mcp`, embedded SPA fallback, and security middleware).
@@ -269,95 +286,103 @@ pub fn build_app(state: AppState) -> Router {
 ///   posters, backdrops, cast/crew, keywords, and TMDB recommendations.
 /// - Phase 2: Once the library is complete, quietly enriches top unowned catalog films (250 every 2 min,
 ///   up to top 5,000) while keeping OMDb strictly within its safe 900/day free-tier budget.
+///
+/// Executes one pass of the background maintenance scheduler and returns the recommended
+/// delay until the next tick (`15s` while draining library enrichment, `120s` when idle).
+pub async fn run_maintenance_tick(state: &AppState) -> Duration {
+    let cfg = state.config();
+    let omdb_days = cfg.omdb.recent_refresh_days;
+    let db = state.db.clone();
+    let check = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let stats = db.get_stats()?;
+        let critics_count = db.load_all_critics()?.len();
+        let last_critics = db.get_meta("last_critics_sync_at")?;
+        let lib_tmdb_pending = !db.list_library_movies_needing_tmdb(1)?.is_empty();
+        let lib_omdb_pending = !db
+            .list_library_movies_needing_omdb(1, omdb_days)?
+            .is_empty();
+        let (omdb_used, omdb_daily_limit) = crate::ingest::omdb::omdb_daily_usage(&db);
+        let total_tmdb_enriched: i64 = db
+            .conn()?
+            .query_row(
+                "SELECT COUNT(*) FROM movies WHERE tmdb_enriched_at IS NOT NULL",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        Ok((
+            stats.total_movies,
+            critics_count,
+            last_critics,
+            lib_tmdb_pending,
+            lib_omdb_pending,
+            total_tmdb_enriched as usize,
+            omdb_used < omdb_daily_limit,
+        ))
+    })
+    .await;
+
+    let mut next_sleep = Duration::from_secs(120);
+
+    if let Ok(Ok((
+        total_movies,
+        critics_count,
+        last_critics,
+        has_lib_tmdb_pending,
+        has_lib_omdb_pending,
+        total_tmdb_enriched,
+        omdb_within_free_budget,
+    ))) = check
+        && total_movies > 0
+    {
+        let needs_critics_refresh = if critics_count == 0 {
+            true
+        } else if let Some(ts) = last_critics {
+            is_timestamp_stale_24h(&ts, jiff::Timestamp::now())
+        } else {
+            false
+        };
+
+        if needs_critics_refresh {
+            spawn_critics_sync_if_idle(state.clone());
+        }
+
+        let has_tmdb = !cfg.tmdb.api_key.is_empty();
+        let has_omdb = !cfg.omdb.api_key.is_empty();
+        let tmdb_paid = cfg.tmdb.paid;
+        let omdb_paid = cfg.omdb.paid;
+
+        // Phase 1: Drain 100% of library (TMDB & OMDb run in independent lanes!)
+        if has_tmdb && has_lib_tmdb_pending {
+            let wave = if tmdb_paid { 1000 } else { 500 };
+            spawn_auto_enrich_if_configured(state.clone(), true, wave, 0);
+            next_sleep = Duration::from_secs(15);
+        } else if has_tmdb && (tmdb_paid || total_tmdb_enriched < 5000) {
+            let wave = if tmdb_paid { 500 } else { 250 };
+            spawn_auto_enrich_if_configured(state.clone(), false, wave, 0);
+        }
+
+        let omdb_can_run = has_omdb && (omdb_paid || omdb_within_free_budget);
+        if omdb_can_run && has_lib_omdb_pending {
+            let wave = if omdb_paid { 500 } else { 75 };
+            spawn_auto_enrich_if_configured(state.clone(), true, 0, wave);
+            if omdb_paid {
+                next_sleep = next_sleep.min(Duration::from_secs(15));
+            }
+        } else if omdb_can_run {
+            let wave = if omdb_paid { 250 } else { 50 };
+            spawn_auto_enrich_if_configured(state.clone(), false, 0, wave);
+        }
+    }
+
+    next_sleep
+}
+
 pub fn spawn_background_scheduler(state: AppState) {
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(8)).await;
         loop {
-            let cfg = state.config();
-            let omdb_days = cfg.omdb.recent_refresh_days;
-            let db = state.db.clone();
-            let check = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-                let stats = db.get_stats()?;
-                let critics_count = db.load_all_critics()?.len();
-                let last_critics = db.get_meta("last_critics_sync_at")?;
-                let lib_tmdb_pending = !db.list_library_movies_needing_tmdb(1)?.is_empty();
-                let lib_omdb_pending = !db
-                    .list_library_movies_needing_omdb(1, omdb_days)?
-                    .is_empty();
-                let (omdb_used, omdb_daily_limit) = crate::ingest::omdb::omdb_daily_usage(&db);
-                let total_tmdb_enriched: i64 = db
-                    .conn()?
-                    .query_row(
-                        "SELECT COUNT(*) FROM movies WHERE tmdb_enriched_at IS NOT NULL",
-                        [],
-                        |r| r.get(0),
-                    )
-                    .unwrap_or(0);
-                Ok((
-                    stats.total_movies,
-                    critics_count,
-                    last_critics,
-                    lib_tmdb_pending,
-                    lib_omdb_pending,
-                    total_tmdb_enriched as usize,
-                    omdb_used < omdb_daily_limit,
-                ))
-            })
-            .await;
-
-            let mut next_sleep = Duration::from_secs(120);
-
-            if let Ok(Ok((
-                total_movies,
-                critics_count,
-                last_critics,
-                has_lib_tmdb_pending,
-                has_lib_omdb_pending,
-                total_tmdb_enriched,
-                omdb_within_free_budget,
-            ))) = check
-                && total_movies > 0
-            {
-                let needs_critics_refresh = if critics_count == 0 {
-                    true
-                } else if let Some(ts) = last_critics {
-                    is_timestamp_stale_24h(&ts, jiff::Timestamp::now())
-                } else {
-                    false
-                };
-
-                if needs_critics_refresh {
-                    spawn_critics_sync_if_idle(state.clone());
-                }
-
-                let has_tmdb = !cfg.tmdb.api_key.is_empty();
-                let has_omdb = !cfg.omdb.api_key.is_empty();
-                let tmdb_paid = cfg.tmdb.paid;
-                let omdb_paid = cfg.omdb.paid;
-
-                // Phase 1: Drain 100% of library (TMDB & OMDb run in independent lanes!)
-                if has_tmdb && has_lib_tmdb_pending {
-                    let wave = if tmdb_paid { 1000 } else { 500 };
-                    spawn_auto_enrich_if_configured(state.clone(), true, wave, 0);
-                    next_sleep = Duration::from_secs(15);
-                } else if has_tmdb && (tmdb_paid || total_tmdb_enriched < 5000) {
-                    let wave = if tmdb_paid { 500 } else { 250 };
-                    spawn_auto_enrich_if_configured(state.clone(), false, wave, 0);
-                }
-
-                let omdb_can_run = has_omdb && (omdb_paid || omdb_within_free_budget);
-                if omdb_can_run && has_lib_omdb_pending {
-                    let wave = if omdb_paid { 500 } else { 75 };
-                    spawn_auto_enrich_if_configured(state.clone(), true, 0, wave);
-                    if omdb_paid {
-                        next_sleep = next_sleep.min(Duration::from_secs(15));
-                    }
-                } else if omdb_can_run {
-                    let wave = if omdb_paid { 250 } else { 50 };
-                    spawn_auto_enrich_if_configured(state.clone(), false, 0, wave);
-                }
-            }
-
+            let next_sleep = run_maintenance_tick(&state).await;
             tokio::time::sleep(next_sleep).await;
         }
     });
@@ -1022,5 +1047,323 @@ mod tests {
             "http://127.0.0.1:8080/api/v1/health"
         );
         assert!(build_http_clients().is_ok());
+    }
+
+    #[tokio::test]
+    async fn security_headers_and_embedded_ui_routing_work_strictly() {
+        let dir = tempdir().unwrap();
+        let db = Database::open(&dir.path().join("sec.db")).unwrap();
+        let mut cfg = AppConfig::default();
+        cfg.server.cors_allowed_origins = vec![
+            "https://cinegraph.example.com".to_string(),
+            "   ".to_string(),
+            "bad\norigin".to_string(),
+        ];
+        let state = AppState::new(
+            cfg,
+            dir.path().join("config.toml"),
+            db,
+            Client::new(),
+            Client::new(),
+            JobHub::new(),
+        );
+        let app = build_app(state);
+
+        // Verify all strict HTTP security headers on /api/v1/health
+        let health_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(health_resp.status(), StatusCode::OK);
+        let h = health_resp.headers();
+        assert_eq!(h.get(header::X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
+        assert_eq!(h.get(header::X_FRAME_OPTIONS).unwrap(), "DENY");
+        assert_eq!(h.get(header::REFERRER_POLICY).unwrap(), "no-referrer");
+        assert!(
+            h.get(header::CONTENT_SECURITY_POLICY)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .contains("script-src 'self'")
+        );
+        assert_eq!(h.get("cross-origin-opener-policy").unwrap(), "same-origin");
+        assert_eq!(
+            h.get("cross-origin-resource-policy").unwrap(),
+            "same-origin"
+        );
+        assert_eq!(
+            h.get("permissions-policy").unwrap(),
+            "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        );
+
+        // Origin default-port normalization & scheme/missing-host edge cases
+        assert!(!is_allowed_origin("not a url", Some("127.0.0.1:7424"), &[]));
+        assert!(!is_allowed_origin(
+            "ftp://example.com",
+            Some("example.com"),
+            &[]
+        ));
+        assert!(is_allowed_origin(
+            "https://cine.home",
+            Some("cine.home:443"),
+            &[]
+        ));
+        assert!(is_allowed_origin(
+            "http://cine.home",
+            Some("cine.home:80"),
+            &[]
+        ));
+        assert!(!is_allowed_origin("http://cine.home", None, &[]));
+
+        // Sec-Fetch-Site: cross-site blocked (and still carries strict HTTP security headers)
+        let sfs_block = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sync/imdb")
+                    .header("sec-fetch-site", "cross-site")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(sfs_block.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            sfs_block
+                .headers()
+                .get(header::X_CONTENT_TYPE_OPTIONS)
+                .unwrap(),
+            "nosniff"
+        );
+        assert_eq!(
+            sfs_block
+                .headers()
+                .get("cross-origin-opener-policy")
+                .unwrap(),
+            "same-origin"
+        );
+
+        // Invalid UTF-8 bytes in Sec-Fetch-Site and Origin fail closed with 403
+        let bad_sfs = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sync/imdb")
+                    .header("sec-fetch-site", HeaderValue::from_bytes(&[0xff]).unwrap())
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_sfs.status(), StatusCode::FORBIDDEN);
+
+        let bad_origin = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/sync/imdb")
+                    .header(header::ORIGIN, HeaderValue::from_bytes(&[0xff]).unwrap())
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_origin.status(), StatusCode::FORBIDDEN);
+
+        // Embedded UI fallback routing: deterministically verify based on whether index.html is embedded
+        let has_index = FrontendAssets::get("index.html").is_some();
+        for uri in ["/", "/library"] {
+            let resp = app
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            if has_index {
+                assert_eq!(resp.status(), StatusCode::OK, "expected 200 OK for {uri}");
+                assert!(
+                    resp.headers()
+                        .get(header::CONTENT_TYPE)
+                        .and_then(|v| v.to_str().ok())
+                        .is_some_and(|ct| ct.starts_with("text/html")),
+                    "expected text/html content-type for {uri}"
+                );
+            } else {
+                assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+            }
+        }
+
+        let missing_asset = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/definitely-missing-bundle.js")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(missing_asset.status(), StatusCode::NOT_FOUND);
+        assert!(is_static_asset_request("assets/app.js"));
+        assert!(is_static_asset_request("favicon.svg"));
+        assert!(!is_static_asset_request("library"));
+
+        let post_ui = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/library")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(post_ui.status(), StatusCode::METHOD_NOT_ALLOWED);
+
+        let asset = asset_response("assets/main.js", b"console.log(1);".to_vec());
+        assert_eq!(
+            asset.headers().get(header::CACHE_CONTROL).unwrap(),
+            "public, max-age=31536000, immutable"
+        );
+        let html = asset_response("index.html", b"<!doctype html>".to_vec());
+        assert_eq!(
+            html.headers().get(header::CACHE_CONTROL).unwrap(),
+            "no-cache"
+        );
+    }
+
+    #[tokio::test]
+    async fn maintenance_tick_selects_expected_intervals_across_phases() {
+        let dir = tempdir().unwrap();
+        let db = Database::open(&dir.path().join("maint.db")).unwrap();
+
+        // Empty DB -> idle 120s without spawning work
+        let state_empty = AppState::new(
+            AppConfig::default(),
+            dir.path().join("config.toml"),
+            db.clone(),
+            Client::new(),
+            Client::new(),
+            JobHub::new(),
+        );
+        assert_eq!(
+            run_maintenance_tick(&state_empty).await,
+            Duration::from_secs(120)
+        );
+
+        // Seed 1 movie + 1 owned library movie + 1 existing critic with fresh timestamp
+        // (so critics sync is NOT triggered offline)
+        db.bulk_upsert_imdb_movies(
+            &[crate::db::movies::ImdbMovieInput {
+                imdb_id: "tt0133093".into(),
+                title: "The Matrix".into(),
+                original_title: None,
+                year: Some(1999),
+                runtime_min: Some(136),
+                genres: vec!["Sci-Fi".into()],
+                imdb_rating: 8.7,
+                imdb_votes: 2_000_000,
+            }],
+            &crate::engine::scoring::ScoringConfig::default(),
+        )
+        .unwrap();
+        db.sync_arr_library(
+            "radarr",
+            &[crate::connectors::ArrLibraryItem {
+                imdb_id: Some("tt0133093".into()),
+                tmdb_id: Some(603),
+                title: Some("The Matrix".into()),
+                year: Some(1999),
+                arr_id: "1".into(),
+                monitored: true,
+                has_file: true,
+                is_downloading: false,
+                resolution: Some("1080p".into()),
+                quality_profile_id: Some("1".into()),
+                quality_profile_name: Some("HD-1080p".into()),
+                relative_path: Some("The Matrix (1999).mkv".into()),
+                size_on_disk_bytes: Some(12_000_000_000),
+                quality_name: Some("Bluray-1080p".into()),
+                quality_rank: 60,
+                audio_languages: vec!["en".into()],
+                subtitle_languages: vec!["en".into()],
+                is_available: Some(true),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+        db.import_critic_corpus(
+            &[crate::db::critics::CriticInput {
+                critic_id: "c1".into(),
+                name: "Critic One".into(),
+                publication: None,
+                feed_url: None,
+            }],
+            &[crate::db::critics::CriticReviewInput {
+                critic_id: "c1".into(),
+                imdb_id: "tt0133093".into(),
+                score_0_100: 90.0,
+                original_grade: Some("4.5/5".into()),
+                review_url: None,
+                published_at: None,
+            }],
+        )
+        .unwrap();
+        db.set_meta("last_critics_sync_at", &jiff::Timestamp::now().to_string())
+            .unwrap();
+
+        // With keys unconfigured, still returns 120s
+        assert_eq!(
+            run_maintenance_tick(&state_empty).await,
+            Duration::from_secs(120)
+        );
+
+        // Hold job guards so background lanes are idle-checked without hitting external hosts,
+        // while verifying Phase 1 returns 15s when library TMDB enrichment is pending.
+        let hub = JobHub::new();
+        let _g1 = hub.try_acquire_job("tmdb_enrich").unwrap();
+        let _g2 = hub.try_acquire_job("omdb_enrich").unwrap();
+        let _g3 = hub.try_acquire_job("critics_sync").unwrap();
+        let mut cfg_paid = AppConfig::default();
+        cfg_paid.tmdb.api_key = crate::config::SecretString::new("test-tmdb");
+        cfg_paid.tmdb.paid = true;
+        cfg_paid.omdb.api_key = crate::config::SecretString::new("test-omdb");
+        cfg_paid.omdb.paid = true;
+        let state_paid = AppState::new(
+            cfg_paid,
+            dir.path().join("config.toml"),
+            db.clone(),
+            Client::new(),
+            Client::new(),
+            hub.clone(),
+        );
+        assert_eq!(
+            run_maintenance_tick(&state_paid).await,
+            Duration::from_secs(15)
+        );
+
+        // Mark library movie enriched -> drops into Phase 2 (120s)
+        db.conn()
+            .unwrap()
+            .execute(
+                "UPDATE movies SET tmdb_enriched_at = '2026-01-01T00:00:00Z', omdb_enriched_at = '2026-01-01T00:00:00Z' WHERE imdb_id = 'tt0133093'",
+                [],
+            )
+            .unwrap();
+        db.set_meta("last_critics_sync_at", "2020-01-01T00:00:00Z")
+            .unwrap();
+        assert_eq!(
+            run_maintenance_tick(&state_paid).await,
+            Duration::from_secs(120)
+        );
     }
 }

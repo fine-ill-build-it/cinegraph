@@ -574,7 +574,7 @@ fn map_tmdb_details(imdb_id: &str, details: TmdbMovieDetails) -> TmdbEnrichmentI
         title: details.title,
         original_title: details.original_title,
         year,
-        runtime_min: details.runtime.filter(|&r| r > 0),
+        runtime_min: details.runtime.filter(|&r| (1..=10_000).contains(&r)),
         genres,
         countries,
         original_lang: details.original_language,

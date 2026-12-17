@@ -12,7 +12,7 @@ use serde::Serialize;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JobStatus {
     Queued,
@@ -214,7 +214,9 @@ impl JobHub {
         total: Option<u64>,
     ) {
         let seq = self.seq.fetch_add(1, Ordering::Relaxed);
-        let percent = total.and_then(|t| (processed.min(t) * 100).checked_div(t).map(|p| p as u8));
+        let percent = total
+            .filter(|&t| t > 0)
+            .map(|t| ((u128::from(processed.min(t)) * 100) / u128::from(t)) as u8);
         self.emit(JobEvent {
             seq,
             job_id: job_id.to_string(),
@@ -268,5 +270,34 @@ mod tests {
         drop(guard1);
         handle.await.unwrap();
         assert!(hub.queue_snapshot().is_empty());
+    }
+
+    #[test]
+    fn progress_percentage_handles_u64_max_without_overflow() {
+        let hub = JobHub::new();
+        let mut rx = hub.subscribe();
+        hub.progress(
+            "j-max",
+            "test",
+            JobStatus::Running,
+            "phase",
+            "max values",
+            u64::MAX,
+            Some(u64::MAX),
+        );
+        let ev = rx.try_recv().unwrap();
+        assert_eq!(ev.percent, Some(100));
+
+        hub.progress(
+            "j-zero",
+            "test",
+            JobStatus::Running,
+            "phase",
+            "zero total",
+            1,
+            Some(0),
+        );
+        let ev0 = rx.try_recv().unwrap();
+        assert_eq!(ev0.percent, None);
     }
 }

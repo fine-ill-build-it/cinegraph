@@ -5,6 +5,7 @@ use anyhow::{Context, Result, bail};
 use flate2::read::MultiGzDecoder;
 use futures_util::StreamExt;
 use reqwest::Client;
+use rustc_hash::FxHashSet;
 use tokio::sync::mpsc;
 use tracing::info;
 
@@ -191,6 +192,7 @@ where
 {
     let mut raw_line = Vec::with_capacity(512);
     let mut movies = Vec::with_capacity(ratings.len().min(80_000));
+    let mut seen_ids: FxHashSet<String> = FxHashSet::default();
     let mut scanned = 0u64;
 
     let header_bytes = read_bounded_line(buf, &mut raw_line, MAX_TSV_LINE_BYTES)
@@ -217,6 +219,7 @@ where
 
         if title_type == "movie"
             && let Some(&(imdb_rating, imdb_votes)) = ratings.get(tconst)
+            && !seen_ids.contains(tconst)
         {
             let primary_title = cols.next().unwrap_or("");
             let original_title = cols.next().unwrap_or("");
@@ -241,12 +244,18 @@ where
                 let year = if start_year == "\\N" {
                     None
                 } else {
-                    start_year.parse::<i32>().ok()
+                    start_year
+                        .parse::<i32>()
+                        .ok()
+                        .filter(|&y| (1850..=2150).contains(&y))
                 };
                 let runtime = if runtime_min == "\\N" {
                     None
                 } else {
-                    runtime_min.parse::<i32>().ok().filter(|&r| r > 0)
+                    runtime_min
+                        .parse::<i32>()
+                        .ok()
+                        .filter(|&r| (1..=10_000).contains(&r))
                 };
                 let mut genres: Vec<String> = Vec::new();
                 if genres_raw != "\\N" && !genres_raw.is_empty() {
@@ -261,6 +270,7 @@ where
                     }
                 }
 
+                seen_ids.insert(tconst.to_string());
                 movies.push(ImdbMovieInput {
                     imdb_id: tconst.to_string(),
                     title: primary_title.to_string(),
@@ -491,5 +501,22 @@ tt4444444\t-1.0\t9000
         let huge = vec![b'x'; MAX_TSV_LINE_BYTES + 128];
         let huge_gz = gzip_raw(&huge);
         assert!(parse_ratings_gz(huge_gz.as_slice(), 500).is_err());
+
+        // Hostile duplicate tconst rows in title.basics must be deduplicated (prevents OOM)
+        let mut dup_basics = String::from(
+            "tconst\ttitleType\tprimaryTitle\toriginalTitle\tisAdult\tstartYear\tendYear\truntimeMinutes\tgenres\n",
+        );
+        for _ in 0..10_000 {
+            dup_basics
+                .push_str("tt0133093\tmovie\tThe Matrix\tThe Matrix\t0\t1999\t\\N\t136\tSci-Fi\n");
+        }
+        let dup_movies = parse_basics_tsv(
+            &mut std::io::Cursor::new(dup_basics.as_bytes()),
+            &ratings,
+            false,
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(dup_movies.len(), 1);
     }
 }

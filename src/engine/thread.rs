@@ -530,7 +530,7 @@ pub fn pull_the_thread(
             }
 
             if let (Some(sy), Some(oy)) = (seed.year, *other_year) {
-                let diff = f64::from((sy - oy).abs());
+                let diff = f64::from(sy.abs_diff(oy));
                 let prox = (-diff / 12.0).exp();
                 dna_num += 0.20 * prox;
                 dna_den += 0.20;
@@ -1715,5 +1715,43 @@ mod tests {
             .find(|e| e.edge_type == "critic_coendorsement")
             .unwrap();
         assert!(solo_edge.weight <= 0.20);
+    }
+
+    #[test]
+    fn pull_the_thread_handles_extreme_i32_years_without_overflow() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("year_overflow.db")).unwrap();
+        let scoring = ScoringConfig::default();
+        db.bulk_upsert_imdb_movies(
+            &[
+                ImdbMovieInput {
+                    imdb_id: "tt2000001".into(),
+                    title: "Seed Film".into(),
+                    original_title: None,
+                    year: Some(2000),
+                    runtime_min: Some(100),
+                    genres: vec!["Drama".into(), "Sci-Fi".into()],
+                    imdb_rating: 8.0,
+                    imdb_votes: 50_000,
+                },
+                ImdbMovieInput {
+                    imdb_id: "tt2000002".into(),
+                    title: "Extreme Year Film".into(),
+                    original_title: None,
+                    year: Some(i32::MIN),
+                    runtime_min: Some(100),
+                    genres: vec!["Drama".into(), "Sci-Fi".into()],
+                    imdb_rating: 8.0,
+                    imdb_votes: 50_000,
+                },
+            ],
+            &scoring,
+        )
+        .unwrap();
+
+        let res = pull_the_thread(&db, "tt2000001", &ThreadQuery::default(), &scoring, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(res.seed.imdb_id, "tt2000001");
     }
 }

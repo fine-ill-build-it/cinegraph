@@ -237,17 +237,7 @@ pub fn build_jellyfin_url(base_opt: Option<&str>, item_id: &str) -> Option<Strin
     if !is_valid_http_url(base) || item_id.trim().is_empty() {
         return None;
     }
-    let encoded_id: String = item_id
-        .trim()
-        .bytes()
-        .flat_map(|b| {
-            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-                vec![b as char]
-            } else {
-                format!("%{b:02X}").chars().collect()
-            }
-        })
-        .collect();
+    let encoded_id = crate::connectors::encode_uri_component(item_id.trim());
     Some(format!("{base}/web/index.html#!/details?id={encoded_id}"))
 }
 

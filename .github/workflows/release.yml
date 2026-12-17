@@ -337,16 +337,20 @@ jobs:
           key: release-${{ matrix.target }}
 
       - name: Build release binary
+        env:
+          RUSTFLAGS: "-C relocation-model=pic -C link-arg=-Wl,-z,relro,-z,now"
         run: cargo build --release --locked
 
-      - name: Package tarball and checksum
+      - name: Package deterministic tarball and checksum
         env:
           TARGET: ${{ matrix.target }}
         run: |
+          set -eu
+          SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)
           mkdir -p dist-release
           cp target/release/cinegraph dist-release/cinegraph
           chmod 0755 dist-release/cinegraph
-          tar -C dist-release -czf "dist-release/cinegraph-${TARGET}.tar.gz" cinegraph
+          tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner -C dist-release -cf - cinegraph | gzip -n > "dist-release/cinegraph-${TARGET}.tar.gz"
           rm -f dist-release/cinegraph
           (cd dist-release && sha256sum "cinegraph-${TARGET}.tar.gz" > "cinegraph-${TARGET}.tar.gz.sha256")
 

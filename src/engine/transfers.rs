@@ -1044,7 +1044,9 @@ pub fn audit_library_transfers(
             .collect();
         if detected_editions.is_empty()
             && let (Some(f), Some(c)) = (library.file_runtime_min, catalog_runtime_min)
-            && f >= c + 12
+            && f > 0
+            && c > 0
+            && f.saturating_sub(c) >= 12
             && let Some(rec) = guide.recommended_edition.as_deref()
         {
             detected_editions.push(format!("{rec} (by runtime: {f}m vs {c}m)"));
@@ -2611,5 +2613,338 @@ mod tests {
             Some("Bluray-720p"),
             30
         )));
+    }
+
+    #[test]
+    fn audit_detects_missing_original_audio_below_hd_and_sync_drift_across_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("audit_extra.db")).unwrap();
+        let scoring = crate::engine::scoring::ScoringConfig::default();
+
+        db.bulk_upsert_imdb_movies(
+            &[
+                ImdbMovieInput {
+                    imdb_id: "tt0245429".into(),
+                    title: "Spirited Away".into(),
+                    original_title: None,
+                    year: Some(2001),
+                    runtime_min: Some(125),
+                    genres: vec!["Animation".into()],
+                    imdb_rating: 8.6,
+                    imdb_votes: 850_000,
+                },
+                ImdbMovieInput {
+                    imdb_id: "tt9000001".into(),
+                    title: "Uncataloged Foreign Dub".into(),
+                    original_title: None,
+                    year: Some(2015),
+                    runtime_min: Some(110),
+                    genres: vec!["Drama".into()],
+                    imdb_rating: 7.5,
+                    imdb_votes: 12_000,
+                },
+                ImdbMovieInput {
+                    imdb_id: "tt9000002".into(),
+                    title: "Old 720p Rip".into(),
+                    original_title: None,
+                    year: Some(1998),
+                    runtime_min: Some(100),
+                    genres: vec!["Drama".into()],
+                    imdb_rating: 6.2,
+                    imdb_votes: 8_000,
+                },
+                ImdbMovieInput {
+                    imdb_id: "tt9000003".into(),
+                    title: "Untracked In Jellyfin".into(),
+                    original_title: None,
+                    year: Some(2010),
+                    runtime_min: Some(95),
+                    genres: vec!["Comedy".into()],
+                    imdb_rating: 7.0,
+                    imdb_votes: 20_000,
+                },
+            ],
+            &scoring,
+        )
+        .unwrap();
+
+        // Mark non-English original_lang so accidental English-only dub triggers OriginalAudioMissing
+        db.conn()
+            .unwrap()
+            .execute(
+                "UPDATE movies SET original_lang = 'ja' WHERE imdb_id IN ('tt0245429', 'tt9000001')",
+                [],
+            )
+            .unwrap();
+
+        db.sync_arr_library(
+            "radarr",
+            &[
+                ArrLibraryItem {
+                    imdb_id: Some("tt9000001".into()),
+                    tmdb_id: Some(900_001),
+                    arr_id: "101".into(),
+                    monitored: true,
+                    has_file: true,
+                    resolution: Some("720p".into()),
+                    quality_name: Some("Bluray-720p".into()),
+                    quality_rank: 30,
+                    quality_profile_id: Some("1".into()),
+                    quality_profile_name: Some("HD-1080p".into()),
+                    audio_languages: vec!["en".into()],
+                    subtitle_languages: vec![],
+                    size_on_disk_bytes: Some(5_000_000_000),
+                    is_available: Some(true),
+                    ..Default::default()
+                },
+                ArrLibraryItem {
+                    imdb_id: Some("tt9000002".into()),
+                    tmdb_id: Some(900_002),
+                    arr_id: "102".into(),
+                    monitored: true,
+                    has_file: true,
+                    resolution: Some("480p".into()),
+                    quality_name: Some("DVD".into()),
+                    quality_rank: 10,
+                    quality_profile_id: Some("1".into()),
+                    quality_profile_name: Some("HD-1080p".into()),
+                    audio_languages: vec!["en".into()],
+                    subtitle_languages: vec!["en".into()],
+                    size_on_disk_bytes: Some(2_000_000_000),
+                    is_available: Some(true),
+                    ..Default::default()
+                },
+            ],
+        )
+        .unwrap();
+
+        // Sync Jellyfin with ONLY tt9000003 (untracked in *arr), leaving tt9000001/2 missing in Jellyfin
+        db.sync_jellyfin_library(&[crate::connectors::JellyfinMovieState {
+            imdb_id: Some("tt9000003".into()),
+            tmdb_id: None,
+            jellyfin_id: "jf-9000003".into(),
+            watched: true,
+            play_count: 1,
+            favorite: false,
+            tags: vec![],
+        }])
+        .unwrap();
+
+        let mappings = TransferProfileMappings::default();
+        let profiles = HashMap::new();
+        let report = audit_library_transfers(
+            &db,
+            &mappings,
+            &profiles,
+            Some("http://jf.local"),
+            Some("http://radarr.local"),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(report.original_audio_missing_count, 1);
+        assert_eq!(report.below_hd_count, 2);
+        assert_eq!(report.sync_drift_arr_missing_jf_count, 2);
+        assert_eq!(report.sync_drift_jf_untracked_arr_count, 1);
+
+        let dub_item = report
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt9000001")
+            .expect("expected foreign dub item in audit");
+        assert!(
+            dub_item
+                .flags
+                .contains(&AuditFlagKind::OriginalAudioMissing)
+        );
+        assert!(dub_item.flags.contains(&AuditFlagKind::BelowHd));
+
+        let sd_item = report
+            .items
+            .iter()
+            .find(|i| i.imdb_id == "tt9000002")
+            .expect("expected DVD item in audit");
+        assert!(sd_item.flags.contains(&AuditFlagKind::BelowHd));
+    }
+
+    #[test]
+    fn audit_handles_extreme_i32_catalog_runtime_without_overflow() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("rt_overflow.db")).unwrap();
+        let scoring = crate::engine::scoring::ScoringConfig::default();
+        db.bulk_upsert_imdb_movies(
+            &[ImdbMovieInput {
+                imdb_id: "tt0103064".into(),
+                title: "Terminator 2: Judgment Day".into(),
+                original_title: None,
+                year: Some(1991),
+                runtime_min: Some(i32::MAX),
+                genres: vec!["Action".into()],
+                imdb_rating: 8.6,
+                imdb_votes: 1_200_000,
+            }],
+            &scoring,
+        )
+        .unwrap();
+        db.sync_arr_library(
+            "radarr",
+            &[ArrLibraryItem {
+                imdb_id: Some("tt0103064".into()),
+                tmdb_id: Some(280),
+                arr_id: "1".into(),
+                monitored: true,
+                has_file: true,
+                resolution: Some("1080p".into()),
+                quality_name: Some("Bluray-1080p".into()),
+                quality_rank: 60,
+                file_runtime_min: Some(153),
+                relative_path: Some("Terminator 2 (1991).mkv".into()),
+                is_available: Some(true),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+
+        let report = audit_library_transfers(
+            &db,
+            &TransferProfileMappings::default(),
+            &HashMap::new(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(report.total_owned_movies, 1);
+    }
+
+    #[test]
+    fn edition_kind_display_names_and_token_parser_cover_all_cut_variants() {
+        let all_kinds = [
+            EditionKind::DirectorsCut,
+            EditionKind::Extended,
+            EditionKind::FinalCut,
+            EditionKind::SpecialEdition,
+            EditionKind::UltimateCut,
+            EditionKind::AssemblyCut,
+            EditionKind::UntitledCut,
+            EditionKind::WholeBloodyAffair,
+            EditionKind::Uncut,
+            EditionKind::Redux,
+            EditionKind::Theatrical,
+            EditionKind::LoveConquersAll,
+            EditionKind::Remake20,
+            EditionKind::RRated,
+            EditionKind::Anniversary20th,
+            EditionKind::Censored,
+            EditionKind::AlternateEnding,
+        ];
+        for k in all_kinds {
+            assert!(!k.display_name().is_empty());
+        }
+
+        let token_cases = [
+            (Some("DC"), None, EditionKind::DirectorsCut),
+            (Some("SE"), None, EditionKind::SpecialEdition),
+            (Some("Untitled"), None, EditionKind::UntitledCut),
+            (
+                None,
+                Some("Brazil.1985.Love.Conquers.All.1080p.mkv"),
+                EditionKind::LoveConquersAll,
+            ),
+            (
+                None,
+                Some("Alien.3.Assembly.Cut.1080p.mkv"),
+                EditionKind::AssemblyCut,
+            ),
+            (
+                None,
+                Some("Blade.Runner.Final.Cut.2160p.mkv"),
+                EditionKind::FinalCut,
+            ),
+            (
+                None,
+                Some("Watchmen.Ultimate.Cut.2160p.mkv"),
+                EditionKind::UltimateCut,
+            ),
+            (
+                None,
+                Some("Apocalypse.Now.Redux.1080p.mkv"),
+                EditionKind::Redux,
+            ),
+            (
+                None,
+                Some("The.Hateful.Eight.Roadshow.1080p.mkv"),
+                EditionKind::Extended,
+            ),
+            (
+                None,
+                Some("Gravity.Diamond.Luxe.1080p.mkv"),
+                EditionKind::SpecialEdition,
+            ),
+            (None, Some("Robocop.Uncut.2160p.mkv"), EditionKind::Uncut),
+            (
+                None,
+                Some("Movie.20th.Anniversary.1080p.mkv"),
+                EditionKind::Anniversary20th,
+            ),
+            (None, Some("Movie.R.Rated.1080p.mkv"), EditionKind::RRated),
+            (
+                None,
+                Some("Kill.Bill.Whole.Bloody.Affair.1080p.mkv"),
+                EditionKind::WholeBloodyAffair,
+            ),
+            (
+                None,
+                Some("Movie.Theatrical.1080p.mkv"),
+                EditionKind::Theatrical,
+            ),
+        ];
+        for (ed, path, expected) in token_cases {
+            let detected = parse_edition_tokens(ed, path);
+            assert!(
+                detected.contains(&expected),
+                "expected {expected:?} from ed={ed:?} path={path:?}, got {detected:?}"
+            );
+        }
+
+        assert_eq!(
+            normalize_edition_label("Director's Cut"),
+            Some(EditionKind::DirectorsCut)
+        );
+        assert_eq!(
+            normalize_edition_label("Final Cut"),
+            Some(EditionKind::FinalCut)
+        );
+        assert_eq!(
+            normalize_edition_label("Extended"),
+            Some(EditionKind::Extended)
+        );
+        assert_eq!(
+            normalize_edition_label("Special Edition"),
+            Some(EditionKind::SpecialEdition)
+        );
+        assert_eq!(
+            normalize_edition_label("Ultimate Cut"),
+            Some(EditionKind::UltimateCut)
+        );
+        assert_eq!(
+            normalize_edition_label("Assembly Cut"),
+            Some(EditionKind::AssemblyCut)
+        );
+        assert_eq!(
+            normalize_edition_label("Untitled Cut"),
+            Some(EditionKind::UntitledCut)
+        );
+        assert_eq!(
+            normalize_edition_label("The Whole Bloody Affair"),
+            Some(EditionKind::WholeBloodyAffair)
+        );
+        assert_eq!(normalize_edition_label("Uncut"), Some(EditionKind::Uncut));
+        assert_eq!(normalize_edition_label("Redux"), Some(EditionKind::Redux));
+        assert_eq!(
+            normalize_edition_label("Theatrical"),
+            Some(EditionKind::Theatrical)
+        );
+        assert_eq!(normalize_edition_label("Unknown Random Cut"), None);
     }
 }

@@ -87,7 +87,7 @@ Every pull request must pass all automated CI gates (run `./scripts/lint.sh` loc
 cargo fmt --all -- --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
-cargo llvm-cov --locked --summary-only --fail-under-lines 80
+cargo llvm-cov --locked --summary-only --fail-under-lines 90 --fail-under-regions 80
 cd frontend && bun run typecheck && bun run build && bun audit --audit-level=high
 sh -n scripts/*.sh && shellcheck -s sh scripts/*.sh
 ```
@@ -95,7 +95,7 @@ sh -n scripts/*.sh && shellcheck -s sh scripts/*.sh
 ### Automated Test & Coverage Policy
 - **New features** must include deterministic, offline unit or integration tests covering both happy paths and failure/boundary conditions.
 - **Bug fixes** must include a regression test that fails without the fix and passes with it.
-- **Coverage floor:** CI enforces **≥ 80% Rust line coverage** via `cargo-llvm-cov`. Never write tautological tests just to inflate coverage; test real observable behavior.
+- **Coverage floor:** CI enforces **≥ 90% Rust line coverage and ≥ 80% region coverage** via `cargo-llvm-cov`. Never write tautological tests just to inflate coverage; test real observable behavior.
 
 ### Accessibility Requirements (Frontend PRs)
 All UI changes in `frontend/` must meet the following standards across both **Dark** and **Light** themes and mobile (`390px`) viewports:
@@ -117,6 +117,7 @@ cargo +nightly fuzz run media_tokens -- -max_total_time=30
 ```
 
 ### Engineering Standards
+- **Memory & Arithmetic Safety:** `#![forbid(unsafe_code)]` is enforced across `src/lib.rs` and `src/main.rs`, release builds enable `overflow-checks = true`, and Linux release builds compile with Full RELRO + PIE (`-C relocation-model=pic -C link-arg=-Wl,-z,relro,-z,now`) and deterministic tarballs (`SOURCE_DATE_EPOCH`).
 - **Deterministic Algorithms Only:** Scoring, critic matching, Taste Genome, Tonight Picker, Pull-the-Thread, and Transfer Auditing must remain 100% deterministic math/rules with unit tests.
 - **No Blocking I/O on Async Workers:** Wrap all synchronous SQLite (`rusqlite`) and heavy CPU work in `tokio::task::spawn_blocking`.
 - **Secrets Safety:** Wrap all API keys/tokens in `SecretString`; never log, serialize to API responses, or include secrets in exports.

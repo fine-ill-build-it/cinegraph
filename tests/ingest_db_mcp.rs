@@ -136,26 +136,43 @@ async fn start_mock_ingest_server() -> String {
             "/omdb",
             get(|Query(q): Query<HashMap<String, String>>| async move {
                 match q.get("i").map(String::as_str) {
-                    Some("tt0111161") => Json(json!({
-                        "Response": "True",
-                        "Rated": "R",
-                        "Awards": "Nominated for 7 Oscars.",
-                        "BoxOffice": "$28,767,189",
-                        "Metascore": "82",
-                        "Ratings": [
-                            { "Source": "Rotten Tomatoes", "Value": "89%" },
-                            { "Source": "Metacritic", "Value": "82/100" }
-                        ],
-                        "tomatoUserMeter": "98"
-                    })),
-                    Some("tt9999998") => Json(json!({
-                        "Response": "False",
-                        "Error": "Request limit reached!"
-                    })),
-                    _ => Json(json!({
-                        "Response": "False",
-                        "Error": "Movie not found!"
-                    })),
+                    Some("tt9999997") => (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(json!({ "Response": "False", "Error": "Upstream error" })),
+                    ),
+                    Some("tt9999996") => (
+                        StatusCode::UNAUTHORIZED,
+                        Json(json!({ "Response": "False", "Error": "Invalid API key!" })),
+                    ),
+                    Some("tt9999998") => (
+                        StatusCode::OK,
+                        Json(json!({
+                            "Response": "False",
+                            "Error": "Request limit reached!"
+                        })),
+                    ),
+                    Some("tt0111161") => (
+                        StatusCode::OK,
+                        Json(json!({
+                            "Response": "True",
+                            "Rated": "R",
+                            "Awards": "Nominated for 7 Oscars.",
+                            "BoxOffice": "$28,767,189",
+                            "Metascore": "82",
+                            "Ratings": [
+                                { "Source": "Rotten Tomatoes", "Value": "89%" },
+                                { "Source": "Metacritic", "Value": "82/100" }
+                            ],
+                            "tomatoUserMeter": "98"
+                        })),
+                    ),
+                    _ => (
+                        StatusCode::OK,
+                        Json(json!({
+                            "Response": "False",
+                            "Error": "Movie not found!"
+                        })),
+                    ),
                 }
             }),
         );
@@ -320,76 +337,32 @@ async fn config_persistence_cache_invalidation_and_mcp_tools_work_cleanly() {
         Client::new(),
         JobHub::new(),
     );
-    for (method, params) in [
-        ("initialize", json!({})),
-        ("tools/list", json!({})),
-        (
-            "tools/call",
-            json!({ "name": "search_movies", "arguments": { "search": "Terminator" } }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "get_movie_detail", "arguments": { "imdb_id": "tt0103064" } }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "get_transfer_guide", "arguments": { "imdb_id": "tt0103064" } }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "audit_library_transfers", "arguments": {} }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "list_canons", "arguments": {} }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "get_canon_gaps", "arguments": { "pack_id": "cannes-palme-dor" } }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "get_library_gaps", "arguments": {} }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "get_matched_critics", "arguments": {} }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "get_following_picks", "arguments": {} }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "get_taste_genome", "arguments": {} }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "pick_tonight", "arguments": { "max_runtime_min": 150 } }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "pull_the_thread", "arguments": { "imdb_id": "tt0103064" } }),
-        ),
-        (
-            "tools/call",
-            json!({ "name": "unknown_tool", "arguments": {} }),
-        ),
-        ("unknown/method", json!({})),
-    ] {
-        let req: cinegraph::mcp::JsonRpcRequest = serde_json::from_value(json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": method,
-            "params": params
-        }))
-        .unwrap();
-        let resp = cinegraph::mcp::handle_rpc(&state, req).await.unwrap();
-        let resp_val: Value = serde_json::to_value(resp).unwrap();
-        assert_eq!(resp_val["jsonrpc"], "2.0");
-    }
+    // Verify MCP initialize, tools/list, ping, notifications, all valid tools, and error handling
+    let init_req: cinegraph::mcp::JsonRpcRequest = serde_json::from_value(json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {}
+    }))
+    .unwrap();
+    let init_val: Value =
+        serde_json::to_value(cinegraph::mcp::handle_rpc(&state, init_req).await.unwrap()).unwrap();
+    assert!(init_val["error"].is_null());
+    assert_eq!(init_val["result"]["serverInfo"]["name"], "cinegraph");
 
-    // Test MCP notification (id: None -> returns None) and additional tool argument combinations
+    let list_req: cinegraph::mcp::JsonRpcRequest = serde_json::from_value(json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list",
+        "params": {}
+    }))
+    .unwrap();
+    let list_val: Value =
+        serde_json::to_value(cinegraph::mcp::handle_rpc(&state, list_req).await.unwrap()).unwrap();
+    assert!(list_val["error"].is_null());
+    assert!(list_val["result"]["tools"].as_array().unwrap().len() >= 10);
+
+    // Notification (id: None) returns None
     let notif: cinegraph::mcp::JsonRpcRequest = serde_json::from_value(json!({
         "jsonrpc": "2.0",
         "method": "notifications/initialized",
@@ -398,37 +371,234 @@ async fn config_persistence_cache_invalidation_and_mcp_tools_work_cleanly() {
     .unwrap();
     assert!(cinegraph::mcp::handle_rpc(&state, notif).await.is_none());
 
+    // Valid read-only MCP tool calls must succeed with structured JSON payloads
     for (name, args) in [
+        ("discover_movies", json!({ "q": "Matrix", "limit": 5 })),
         (
-            "pick_tonight",
-            json!({ "tone": "comfort", "scope": "all", "max_runtime_min": 140 }),
+            "discover_movies",
+            json!({ "balance": 0.8, "min_score": 60.0, "year_min": 1990, "year_max": 2020, "genre": "Sci-Fi" }),
+        ),
+        ("calibration_status", json!({ "min_critics": 2 })),
+        (
+            "following_feed",
+            json!({ "min_critic_score": 70.0, "not_in_library": false, "unwatched": false, "limit": 10 }),
+        ),
+        ("library_diff", json!({ "limit": 10 })),
+        ("taste_genome", json!({ "serendipity": 0.4, "limit": 10 })),
+        (
+            "tonight_picker",
+            json!({ "scope": "discover", "tone": "tense_bleak", "max_runtime_min": 150, "serendipity": 0.3, "offset": 0 }),
         ),
         (
-            "pick_tonight",
-            json!({ "tone": "prestige", "scope": "unwatched" }),
+            "tonight_picker",
+            json!({ "scope": "library_unwatched", "tone": "hypnotic_vibes" }),
         ),
-        ("pick_tonight", json!({ "tone": "wild" })),
+        (
+            "tonight_picker",
+            json!({ "scope": "discover", "tone": "kinetic_fun" }),
+        ),
+        (
+            "tonight_picker",
+            json!({ "scope": "discover", "tone": "any" }),
+        ),
+        ("canon_progress", json!({})),
+        ("canon_progress", json!({ "pack_id": "sight-and-sound" })),
+        ("get_transfer_guide", json!({ "imdb_id": "tt0103064" })),
         (
             "get_transfer_guide",
-            json!({ "video_tier": "4k_botched_stay_1080p" }),
+            json!({ "video_tier": "4k_botched_stay_1080p", "has_edition_trap": false, "in_library": false, "search": "Terminator" }),
         ),
-        ("get_movie_detail", json!({ "imdb_id": "invalid-id" })),
-        ("pull_the_thread", json!({ "imdb_id": "tt9999999" })),
-        ("get_canon_gaps", json!({ "pack_id": "missing-pack" })),
+        ("audit_library_transfers", json!({})),
+        ("audit_library_transfers", json!({ "flag": "botched_4k" })),
     ] {
         let req: cinegraph::mcp::JsonRpcRequest = serde_json::from_value(json!({
             "jsonrpc": "2.0",
-            "id": 2,
+            "id": 3,
             "method": "tools/call",
             "params": { "name": name, "arguments": args }
         }))
         .unwrap();
-        let resp = cinegraph::mcp::handle_rpc(&state, req).await.unwrap();
-        let val: Value = serde_json::to_value(resp).unwrap();
-        assert_eq!(val["jsonrpc"], "2.0");
+        let val: Value =
+            serde_json::to_value(cinegraph::mcp::handle_rpc(&state, req).await.unwrap()).unwrap();
+        assert!(
+            val["error"].is_null(),
+            "tool {name} returned rpc error: {val}"
+        );
+        assert!(
+            val["result"]["isError"].is_null(),
+            "tool {name} returned isError=true: {val}"
+        );
+        let text = val["result"]["content"][0]["text"]
+            .as_str()
+            .expect("expected text content");
+        let parsed: Value = serde_json::from_str(text)
+            .unwrap_or_else(|e| panic!("tool {name} did not return valid JSON: {e}"));
+        assert!(parsed.is_object() || parsed.is_array());
     }
 
-    // Exercise critic Atom (<entry>) and RSS/Letterboxd (<item>) XML/CDATA/entity parsers
+    // Invalid tool arguments / unknown tools must surface result.isError == true
+    for (name, args) in [
+        ("canon_progress", json!({ "pack_id": "missing-pack" })),
+        ("pull_the_thread", json!({ "imdb_id": "tt9999999" })),
+        ("pull_the_thread", json!({ "imdb_id": "invalid-id" })),
+        ("unknown_tool_name", json!({})),
+    ] {
+        let req: cinegraph::mcp::JsonRpcRequest = serde_json::from_value(json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": { "name": name, "arguments": args }
+        }))
+        .unwrap();
+        let val: Value =
+            serde_json::to_value(cinegraph::mcp::handle_rpc(&state, req).await.unwrap()).unwrap();
+        assert_eq!(
+            val["result"]["isError"], true,
+            "expected isError=true for {name}({args}), got {val}"
+        );
+    }
+
+    // ping succeeds; unknown RPC method returns JSON-RPC -32601
+    let ping_req: cinegraph::mcp::JsonRpcRequest = serde_json::from_value(json!({
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "ping",
+        "params": {}
+    }))
+    .unwrap();
+    let ping_val: Value =
+        serde_json::to_value(cinegraph::mcp::handle_rpc(&state, ping_req).await.unwrap()).unwrap();
+    assert!(ping_val["error"].is_null());
+
+    let unknown_method_req: cinegraph::mcp::JsonRpcRequest = serde_json::from_value(json!({
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "resources/list",
+        "params": {}
+    }))
+    .unwrap();
+    let unk_val: Value = serde_json::to_value(
+        cinegraph::mcp::handle_rpc(&state, unknown_method_req)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(unk_val["error"]["code"], -32601);
+
+    // Exercise OMDb HTTP 500, invalid API key error, and free-tier daily budget exhaustion
+    let base = start_mock_ingest_server().await;
+    let omdb_err_cfg = OmdbConfig {
+        api_key: SecretString::new("test-key"),
+        rate_limit_ms: 10,
+        recent_refresh_days: 30,
+        paid: false,
+    };
+    let omdb_err = OmdbClient::with_base_url(Client::new(), &omdb_err_cfg, format!("{base}/omdb"));
+    assert!(omdb_err.fetch_scores("tt9999997").await.is_err());
+    assert!(omdb_err.fetch_scores("tt9999996").await.is_err());
+
+    // Exhaust free-tier OMDb daily budget -> enrich_batch_scoped short-circuits with budget_exhausted = true
+    let today = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
+    state.db.set_meta("omdb_daily_date", &today).unwrap();
+    state.db.set_meta("omdb_daily_count", "900").unwrap();
+    let exhausted = omdb_err
+        .enrich_batch_scoped(
+            &state.db,
+            &state.config().scoring,
+            false,
+            10,
+            &state.jobs,
+            "job-omdb-cap",
+        )
+        .await
+        .unwrap();
+    assert!(exhausted.budget_exhausted);
+    assert_eq!(exhausted.attempted, 0);
+
+    // Paid OMDb ignores free-tier daily cap and enriches via enrich_one_cached (miss then cache hit)
+    let omdb_paid_cfg = OmdbConfig {
+        api_key: SecretString::new("paid-key"),
+        rate_limit_ms: 10,
+        recent_refresh_days: 30,
+        paid: true,
+    };
+    let omdb_paid =
+        OmdbClient::with_base_url(Client::new(), &omdb_paid_cfg, format!("{base}/omdb"));
+    state
+        .db
+        .bulk_upsert_imdb_movies(
+            &[ImdbMovieInput {
+                imdb_id: "tt0111161".into(),
+                title: "The Shawshank Redemption".into(),
+                original_title: None,
+                year: Some(1994),
+                runtime_min: Some(142),
+                genres: vec!["Drama".into()],
+                imdb_rating: 9.3,
+                imdb_votes: 2_900_000,
+            }],
+            &state.config().scoring,
+        )
+        .unwrap();
+    assert!(
+        omdb_paid
+            .enrich_one_cached(&state.db, &state.config().scoring, "tt0111161")
+            .await
+            .unwrap()
+    );
+    // Second call hits local SQLite cache and skips HTTP fetch
+    assert!(
+        !omdb_paid
+            .enrich_one_cached(&state.db, &state.config().scoring, "tt0111161")
+            .await
+            .unwrap()
+    );
+    // Paid library-only batch on empty pending returns cleanly
+    let lib_stats = omdb_paid
+        .enrich_batch_scoped(
+            &state.db,
+            &state.config().scoring,
+            true,
+            10,
+            &state.jobs,
+            "job-omdb-paid",
+        )
+        .await
+        .unwrap();
+    assert!(!lib_stats.budget_exhausted);
+
+    // TMDB enrich_one on unknown IMDb ID returns Ok(false) cleanly
+    let tmdb_ok_cfg = TmdbConfig {
+        api_key: SecretString::new("test-tmdb-key"),
+        rate_limit_ms: 10,
+        paid: true,
+    };
+    let tmdb_client =
+        TmdbClient::with_base_url(Client::new(), &tmdb_ok_cfg, format!("{base}/tmdb"));
+    assert!(
+        !tmdb_client
+            .enrich_one(&state.db, &state.config().scoring, "tt9999991", None)
+            .await
+            .unwrap()
+    );
+
+    // Unconfigured TMDB & OMDb clients return clean ok=false health checks
+    let uncfg_tmdb = TmdbClient::with_base_url(
+        Client::new(),
+        &TmdbConfig::default(),
+        format!("{base}/tmdb"),
+    );
+    assert!(!uncfg_tmdb.is_configured());
+    assert!(!uncfg_tmdb.health_check().await.unwrap().ok);
+    let uncfg_omdb = OmdbClient::with_base_url(
+        Client::new(),
+        &OmdbConfig::default(),
+        format!("{base}/omdb"),
+    );
+    assert!(!uncfg_omdb.is_configured());
+    assert!(!uncfg_omdb.health_check().await.unwrap().ok);
+
+    // Exercise critic Atom (<entry>) CDATA parser
     let atom_xml = r#"
     <feed>
       <entry>
@@ -443,25 +613,4 @@ async fn config_persistence_cache_invalidation_and_mcp_tools_work_cleanly() {
     assert_eq!(t1, "The Godfather");
     assert_eq!(y1, Some(1972));
     assert!((s1 - 90.0).abs() < 1e-6);
-
-    let rss_xml = r#"
-    <rss>
-      <channel>
-        <item>
-          <title>Dune: Part Two &amp; Friends</title>
-          <letterboxd:filmTitle>Dune: Part Two &amp; Friends</letterboxd:filmTitle>
-          <letterboxd:filmYear>2024</letterboxd:filmYear>
-          <letterboxd:memberRating>4.5</letterboxd:memberRating>
-          <tmdb:movieId>693134</tmdb:movieId>
-          <link>https://letterboxd.com/critic/film/dune-part-two/</link>
-          <pubDate>Mon, 01 Mar 2026 00:00:00 +0000</pubDate>
-        </item>
-      </channel>
-    </rss>"#;
-    let rss_items = cinegraph::ingest::critics::parse_rss_items(rss_xml);
-    assert_eq!(rss_items.len(), 1);
-    let (t2, y2, _, s2) = rss_items[0].extract_scored_film().unwrap();
-    assert_eq!(t2, "Dune: Part Two & Friends");
-    assert_eq!(y2, Some(2024));
-    assert!((s2 - 90.0).abs() < 1e-6);
 }

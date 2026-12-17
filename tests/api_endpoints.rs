@@ -480,19 +480,25 @@ async fn browse_views_thread_people_and_franchises_endpoints_work_end_to_end() {
             .any(|g| g == "Drama")
     );
 
-    for query in [
-        "",
-        "?genre=Drama&year_min=1990&year_max=2010&sort_by=year&limit=10",
-        "?in_library=true&unwatched=true&sort_by=imdb",
-        "?not_in_library=true&min_score=70",
-        "?missing_not_downloading=true",
-        "?watched=true&search=Translation&serendipity=0.5&balance=0.7",
-        "?sort_by=votes&min_votes=100000",
+    for (query, min_items) in [
+        ("", 1usize),
+        (
+            "?genre=Drama&year_min=1990&year_max=2010&sort=year_desc&limit=10",
+            1,
+        ),
+        ("?in_library=true&unwatched=true&sort=imdb_rating", 0),
+        ("?not_in_library=true&min_score=70", 1),
+        ("?missing_not_downloading=true", 0),
+        ("?watched=true&q=Translation&serendipity=0.5&balance=0.7", 1),
+        ("?sort=imdb_votes&min_votes=100000", 1),
     ] {
         let (st, body) =
             send_json(&app, Method::GET, &format!("/api/v1/movies{query}"), None).await;
         assert_eq!(st, StatusCode::OK, "query {query} failed: {body}");
-        assert!(body["items"].is_array());
+        assert!(
+            body["items"].as_array().unwrap().len() >= min_items,
+            "query {query} returned fewer than {min_items} items: {body}"
+        );
     }
 
     let (st, views) = send_json(&app, Method::GET, "/api/v1/views", None).await;
@@ -542,12 +548,22 @@ async fn browse_views_thread_people_and_franchises_endpoints_work_end_to_end() {
     let (st, thread) = send_json(
         &app,
         Method::GET,
-        "/api/v1/thread/tt0335266?limit=10&w_director=1.0&w_dna=1.5&include_two_hop=true",
+        "/api/v1/thread/tt0335266?limit=10&w_director=1.0&w_dna=1.5",
         None,
     )
     .await;
     assert_eq!(st, StatusCode::OK);
     assert!(!thread["recommendations"].as_array().unwrap().is_empty());
+
+    let (st, bridge_thread) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/thread/tt0335266?limit=10&w_director=1.0&w_dna=1.5&bridge_mode=true",
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(bridge_thread["recommendations"].is_array());
 
     let (st, _) = send_json(
         &app,
@@ -634,7 +650,7 @@ async fn genome_tonight_canons_calibrate_following_and_autopull_endpoints_work()
     let (st, tonight) = send_json(
         &app,
         Method::GET,
-        "/api/v1/tonight?max_runtime_min=160&unwatched_only=true&offset=0",
+        "/api/v1/tonight?max_runtime_min=160&scope=library_unwatched&offset=0",
         None,
     )
     .await;
@@ -810,24 +826,58 @@ async fn genome_tonight_canons_calibrate_following_and_autopull_endpoints_work()
         None,
     )
     .await;
-    assert!(st == StatusCode::OK || st == StatusCode::NO_CONTENT);
+    assert_eq!(st, StatusCode::NO_CONTENT);
 }
 
 #[tokio::test]
 async fn library_browse_transfers_export_sse_and_middleware_endpoints_work() {
     let (app, state, _dir) = seed_rich_app();
 
-    for query in [
-        "",
-        "?status=on_disk&sort=quality&dir=desc",
-        "?status=truly_missing&sort=title&dir=asc",
-        "?watch=watched&tag=vibes",
-        "?resolution=2160p&source=remux&hdr=hdr10&min_size_gb=10",
-        "?audit_flag=botched_4k",
-        "?audit_flag=below_hd",
-        "?audit_flag=original_audio_missing&missing_subtitles=true",
-        "?genre=Action&exclude_genre=true&year_min=1990&year_max=2010&score_min=70&letter=L",
-        "?sort=size&dir=desc&limit=20&offset=0",
+    // Consolidated library_browse filter & sort matrix using exact API schema query parameters
+    for (query, expected_non_empty) in [
+        ("", true),
+        ("?status=on_disk&sort=quality&dir=desc", true),
+        ("?status=missing&sort=title&dir=asc", false),
+        ("?status=downloading&sort=imdb&dir=desc", false),
+        ("?status=unmonitored&sort=year&dir=asc", false),
+        ("?status=below_4k&sort=runtime&dir=desc", true),
+        ("?status=upcoming&sort=added&dir=desc", false),
+        ("?watch=watched&tag=vibes", true),
+        ("?watch=unwatched&sort=composite&dir=desc", true),
+        (
+            "?watch=favorites&quality_source=bluray&atmos_only=true",
+            false,
+        ),
+        (
+            "?resolution=2160p&quality_source=remux&hdr_only=true&min_size_gb=10",
+            false,
+        ),
+        (
+            "?resolution=1080p&quality_source=webdl&hdr_only=true",
+            false,
+        ),
+        ("?resolution=sd_720p&quality_source=webrip", false),
+        ("?quality_source=hdtv_sd", false),
+        ("?audit_flag=botched_4k", true),
+        ("?audit_flag=no_official_4k", false),
+        ("?audit_flag=wrong_profile", false),
+        ("?audit_flag=edition_mismatch", false),
+        ("?audit_flag=upgrade_worthy", false),
+        ("?audit_flag=audio_or_hdr_note", false),
+        ("?audit_flag=below_hd", false),
+        (
+            "?audit_flag=original_audio_missing&missing_subtitles=true",
+            false,
+        ),
+        ("?audit_flag=any&sort=size&dir=desc", true),
+        (
+            "?genre=Action&exclude_genre=true&year_min=1990&year_max=2010&min_score=70&letter=L",
+            true,
+        ),
+        ("?q=Terminator&sort=title&dir=desc", true),
+        ("?q=no_such_title_matches_director_or_tag", false),
+        ("?letter=%23&sort=size&dir=desc&limit=20&offset=0", false),
+        ("?profile_id=1&offset=2&limit=2", false),
     ] {
         let (st, body) = send_json(
             &app,
@@ -841,7 +891,13 @@ async fn library_browse_transfers_export_sse_and_middleware_endpoints_work() {
             StatusCode::OK,
             "library browse query {query} failed: {body}"
         );
-        assert!(body["items"].is_array());
+        let items = body["items"].as_array().unwrap();
+        if expected_non_empty {
+            assert!(
+                !items.is_empty(),
+                "expected non-empty items for {query}: {body}"
+            );
+        }
         assert!(body["letter_counts"].is_object());
     }
 
@@ -957,11 +1013,20 @@ async fn library_browse_transfers_export_sse_and_middleware_endpoints_work() {
             "plex": { "enabled": true, "url": "http://plex.local:32400", "token": "SECRET_PLEX" },
             "emby": { "enabled": true, "url": "http://emby.local:8096", "api_key": "SECRET_EMBY", "user_id": "usr456" },
             "scryer": { "enabled": true, "url": "http://scryer.local:8080/graphql", "api_key": "SECRET_SCRYER" },
-            "transfer_profiles": { "four_k_botched_stay_1080p": "2", "four_k_reference": "1" }
+            "transfers": { "profile_mappings": { "botched_4k_profile_id": "2", "reference_4k_profile_id": "1" } }
         })),
     )
     .await;
     assert_eq!(st, StatusCode::OK, "setup config failed: {cfg_res}");
+    assert_eq!(
+        state
+            .config()
+            .transfers
+            .profile_mappings
+            .botched_4k_profile_id
+            .as_deref(),
+        Some("2")
+    );
     let dumped = cfg_res.to_string();
     assert!(!dumped.contains("SECRET_OMDB"));
     assert!(!dumped.contains("SECRET_JF"));
@@ -978,37 +1043,6 @@ async fn library_browse_transfers_export_sse_and_middleware_endpoints_work() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert!(mcp_res["result"]["tools"].as_array().unwrap().len() >= 10);
-
-    // Additional library_browse sort & filter paths + transfer browse filters + validation errors
-    for query in [
-        "?status=downloading&sort=imdb&dir=desc",
-        "?status=unmonitored&sort=year&dir=asc",
-        "?status=below_4k&sort=runtime&dir=desc",
-        "?status=upcoming&sort=added&dir=desc",
-        "?watch=unwatched&sort=composite&dir=desc",
-        "?watch=favorites&source=bluray&atmos=true",
-        "?audit_flag=no_official_4k",
-        "?audit_flag=wrong_profile",
-        "?audit_flag=edition_mismatch",
-        "?audit_flag=upgrade_worthy",
-        "?audit_flag=audio_or_hdr_note",
-        "?resolution=1080p&source=webdl&hdr=dv",
-        "?resolution=720p&source=webrip",
-        "?search=Matrix&letter=M",
-    ] {
-        let (st, _) = send_json(
-            &app,
-            Method::GET,
-            &format!("/api/v1/library/browse{query}"),
-            None,
-        )
-        .await;
-        assert_eq!(
-            st,
-            StatusCode::OK,
-            "library browse extra query failed: {query}"
-        );
-    }
 
     for tq in [
         "?video_tier=4k_reference",
@@ -1138,4 +1172,360 @@ async fn library_browse_transfers_export_sse_and_middleware_endpoints_work() {
         cinegraph::api::transfers::local_override_path(&PathBuf::from("/app/config/config.toml")),
         PathBuf::from("/app/config/transfers.local.json")
     );
+}
+
+#[tokio::test]
+async fn sync_validation_thread_calibrate_transfer_and_collection_edge_cases() {
+    let (app, state, _dir) = seed_rich_app();
+
+    // 1. Sync validation error paths & offline triggers
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/sync/imdb",
+        Some(json!({ "min_votes": 10 })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/sync/library",
+        Some(json!({ "target": "bogus_target" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    for bad_enrich in [
+        json!({ "source": "bogus" }),
+        json!({ "scope": "bogus" }),
+        json!({ "imdb_id": "not-an-id" }),
+        json!({ "source": "tmdb" }),
+        json!({ "source": "omdb" }),
+    ] {
+        let (st, _) = send_json(&app, Method::POST, "/api/v1/sync/enrich", Some(bad_enrich)).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+
+    // Configure TMDB + OMDb keys, mark all movies enriched & exhaust OMDb free budget so
+    // `/api/v1/sync/enrich` executes full lane dispatch cleanly offline with 0 network calls.
+    state
+        .db
+        .conn()
+        .unwrap()
+        .execute(
+            "UPDATE movies SET tmdb_enriched_at = '2026-01-01T00:00:00Z', omdb_enriched_at = '2026-01-01T00:00:00Z'",
+            [],
+        )
+        .unwrap();
+    let today = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
+    state.db.set_meta("omdb_daily_date", &today).unwrap();
+    state.db.set_meta("omdb_daily_count", "900").unwrap();
+    let mut cfg = (*state.config()).clone();
+    cfg.tmdb.api_key = cinegraph::config::SecretString::new("offline-tmdb-key");
+    cfg.omdb.api_key = cinegraph::config::SecretString::new("offline-omdb-key");
+    state.replace_config(cfg);
+
+    for body in [
+        json!({ "source": "tmdb", "scope": "catalog", "limit": 5 }),
+        json!({ "source": "omdb", "scope": "library", "limit": 5 }),
+        json!({ "source": "all", "scope": "catalog", "limit": 5 }),
+    ] {
+        let (st, res) = send_json(&app, Method::POST, "/api/v1/sync/enrich", Some(body)).await;
+        assert_eq!(st, StatusCode::OK, "sync/enrich failed: {res}");
+    }
+
+    // Offline critics sync (all built-in critics disabled); await terminal job status deterministically
+    for c in cinegraph::ingest::critics::load_builtin_critics_registry() {
+        state
+            .db
+            .set_registry_critic_enabled(&c.critic_id, false)
+            .unwrap();
+    }
+    let mut job_rx = state.jobs.subscribe();
+    let (st, crit_sync) = send_json(&app, Method::POST, "/api/v1/sync/critics", None).await;
+    assert_eq!(st, StatusCode::OK, "sync/critics failed: {crit_sync}");
+    let crit_job_id = crit_sync["job_id"].as_str().unwrap();
+    let crit_done = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if let Ok(ev) = job_rx.recv().await
+                && ev.job_id == crit_job_id
+                && matches!(ev.status, JobStatus::Completed | JobStatus::Failed)
+            {
+                return ev.status;
+            }
+        }
+    })
+    .await
+    .expect("timed out waiting for offline critics sync");
+    assert_eq!(crit_done, JobStatus::Completed);
+
+    // 2. Thread & movie detail edge cases
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/movies/bad-id", None).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/movies/tt9999999", None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/thread/bad-id", None).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/thread/tt9999999", None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, thread_ok) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/thread/tt0335266?w_director=2.0&w_cinematographer=1.5&w_composer=1.0&w_writer_cast=0.8&w_dna=1.2&w_critic=0.5&bridge_mode=true&hide_owned=false&only_unwatched=false&limit=10",
+        None,
+    )
+    .await;
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "thread custom weights failed: {thread_ok}"
+    );
+
+    // On-demand enrich=true / enrich_seed=true with keys unconfigured runs cleanly offline
+    let mut cfg_no_meta = (*state.config()).clone();
+    cfg_no_meta.tmdb.api_key = cinegraph::config::SecretString::default();
+    cfg_no_meta.omdb.api_key = cinegraph::config::SecretString::default();
+    state.replace_config(cfg_no_meta);
+    let (st, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/movies/tt0335266?enrich=true",
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/thread/tt0335266?enrich_seed=true",
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 3. Transfers & batch action validation edge cases
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/transfers/bad-id", None).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/transfers/tt9999999", None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    for (uri, payload) in [
+        (
+            "/api/v1/actions/apply-profile",
+            json!({ "items": [], "confirm": false }),
+        ),
+        (
+            "/api/v1/actions/apply-profile",
+            json!({ "items": [{ "imdb_id": "bad", "arr_id": "1", "profile_id": "2" }], "confirm": false }),
+        ),
+        (
+            "/api/v1/actions/apply-profile",
+            json!({ "items": [{ "imdb_id": "tt0103064", "arr_id": "", "profile_id": "2" }], "confirm": false }),
+        ),
+        (
+            "/api/v1/actions/set-monitored",
+            json!({ "items": [], "monitored": true, "confirm": false }),
+        ),
+        (
+            "/api/v1/actions/set-monitored",
+            json!({ "items": [{ "imdb_id": "bad", "arr_id": "1" }], "monitored": true, "confirm": false }),
+        ),
+        ("/api/v1/actions/search-missing", json!({ "items": [] })),
+        (
+            "/api/v1/actions/search-missing",
+            json!({ "items": [{ "imdb_id": "bad", "arr_id": "1" }] }),
+        ),
+        (
+            "/api/v1/actions/search-missing",
+            json!({ "items": [{ "imdb_id": "tt0103064", "arr_id": "" }] }),
+        ),
+        ("/api/v1/actions/rescan-movies", json!({ "items": [] })),
+        (
+            "/api/v1/actions/rescan-movies",
+            json!({ "items": [{ "imdb_id": "bad", "arr_id": "1" }] }),
+        ),
+        (
+            "/api/v1/actions/grab-release",
+            json!({ "guid": "", "indexer_id": 1 }),
+        ),
+    ] {
+        let (st, _) = send_json(&app, Method::POST, uri, Some(payload)).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "expected 400 for {uri}");
+    }
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/actions/releases?arr_id=", None).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // 4. Following filter with exact API schema parameters
+    let (st, fol_body) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/following?min_critic_score=70&min_critics=2&min_imdb=7.0&not_in_library=false&unwatched=false",
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(fol_body["items"].is_array());
+
+    // 6. Collections validation edge cases
+    for bad_col in [
+        json!({ "source_kind": "canon", "source_key": "afi", "collection_name": "" }),
+        json!({ "source_kind": "invalid_type", "source_key": "x", "collection_name": "Test" }),
+        json!({ "source_kind": "canon", "source_key": "afi", "collection_name": "Test", "sync_mode": "invalid_mode" }),
+    ] {
+        let (st, _) = send_json(
+            &app,
+            Method::PUT,
+            "/api/v1/collections/jellyfin",
+            Some(bad_col),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+
+    // 7. Setup config full patch paths (transfers, clear keys, invalid user_id/profile_id, complete)
+    let (st, setup_ok) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/setup/config",
+        Some(json!({
+            "radarr": { "enabled": false, "clear_api_key": true, "quality_profile_id": 2, "root_folder_path": "/movies" },
+            "scryer": { "enabled": false, "clear_api_key": true, "quality_profile_id": "4k", "root_folder_path": "/movies" },
+            "jellyfin": { "enabled": false, "clear_api_key": true, "user_id": "valid_user-1", "public_url": "https://jf.home" },
+            "plex": { "enabled": false, "clear_token": true, "public_url": "https://plex.home", "section_ids": ["1", " 2 "] },
+            "emby": { "enabled": false, "clear_api_key": true, "user_id": "emby_u1", "public_url": "https://emby.home" },
+            "transfers": {
+                "remote_url": "",
+                "profile_mappings": {
+                    "botched_4k_profile_id": "2",
+                    "no_official_4k_profile_id": "2",
+                    "space_saver_1080p_profile_id": "2",
+                    "reference_4k_profile_id": "1",
+                    "worth_it_4k_profile_id": "1",
+                    "upscale_hdr_profile_id": "1",
+                    "hd_1080p_profile_id": "2"
+                }
+            }
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "setup full patch failed: {setup_ok}");
+
+    for bad_setup in [
+        json!({ "radarr": { "quality_profile_id": 0 } }),
+        json!({ "jellyfin": { "user_id": "../bad/id" } }),
+        json!({ "emby": { "user_id": "../bad/id" } }),
+    ] {
+        let (st, _) = send_json(&app, Method::POST, "/api/v1/setup/config", Some(bad_setup)).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+
+    let (st, _) = send_json(&app, Method::POST, "/api/v1/setup/complete", None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/setup/status", None).await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 8. Auto-pull rule validation, CRUD & unconfigured live guard + mute/unmute critic
+    for bad_rule in [
+        json!({ "name": "", "enabled": true, "rule": { "min_predicted_score": 80.0, "min_critic_score": 80.0 } }),
+        json!({ "name": "BadScore", "enabled": true, "rule": { "min_predicted_score": 150.0, "min_critic_score": 80.0 } }),
+        json!({ "name": "TooMany", "enabled": true, "rule": { "min_predicted_score": 80.0, "min_critic_score": 80.0, "max_grabs_per_run": 99 } }),
+        json!({ "name": "BadYear", "enabled": true, "rule": { "min_predicted_score": 80.0, "min_critic_score": 80.0, "min_year": 1700 } }),
+    ] {
+        let (st, _) = send_json(&app, Method::POST, "/api/v1/autopull/rules", Some(bad_rule)).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+    let (st, created_rule) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/autopull/rules",
+        Some(json!({
+            "name": "High Signal",
+            "enabled": true,
+            "rule": { "min_predicted_score": 85.0, "min_critic_score": 80.0, "max_grabs_per_run": 5, "min_year": 1990 }
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let rule_id = created_rule["id"].as_i64().unwrap();
+    let (st, _) = send_json(
+        &app,
+        Method::DELETE,
+        &format!("/api/v1/autopull/rules/{rule_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (st, _) = send_json(&app, Method::DELETE, "/api/v1/autopull/rules/999999", None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Live auto-pull with no *arr configured returns 400
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/autopull/run",
+        Some(json!({ "dry_run": false })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Mute and unmute a critic + list matched critics
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/calibrate/critics/critic_a/mute",
+        Some(json!({ "muted": true })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/calibrate/critics/critic_a/mute",
+        Some(json!({ "muted": false })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/calibrate/critics", None).await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 8. Sync single non-existent Jellyfin collection -> 404; sync-all when unconfigured -> 200
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/collections/jellyfin/999999/sync",
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/collections/jellyfin/sync-all",
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/collections/jellyfin/import",
+        Some(json!({ "jellyfin_collection_id": "", "collection_name": "Bad" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Over-cap batch apply-profile (>100 items) returns 400
+    let too_many: Vec<Value> = (0..101)
+        .map(|i| json!({ "imdb_id": "tt0103064", "arr_id": format!("{i}"), "profile_id": "2" }))
+        .collect();
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/actions/apply-profile",
+        Some(json!({ "items": too_many, "confirm": false })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
 }

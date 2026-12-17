@@ -5,7 +5,7 @@ use reqwest::Client;
 use serde::Deserialize;
 
 use crate::config::{PlexConfig, is_valid_http_url};
-use crate::connectors::{ConnectorHealth, MediaServerMovieState};
+use crate::connectors::{ConnectorHealth, MediaServerMovieState, encode_uri_component};
 use crate::db::library::parse_valid_imdb_id;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(25);
@@ -171,18 +171,6 @@ pub fn build_plex_url(
             "https://app.plex.tv/desktop/#!/server/{encoded_mid}/details?key=%2Flibrary%2Fmetadata%2F{encoded_rk}"
         ))
     }
-}
-
-fn encode_uri_component(raw: &str) -> String {
-    raw.bytes()
-        .flat_map(|b| {
-            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-                vec![b as char]
-            } else {
-                format!("%{b:02X}").chars().collect()
-            }
-        })
-        .collect()
 }
 
 fn map_plex_items(

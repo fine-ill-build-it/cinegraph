@@ -8,7 +8,7 @@ CineGraph is an open-source, self-hosted movie discovery and library intelligenc
 
 CineGraph follows a **solo lead maintainer (Benevolent Dictator for Life / BDFL)** governance model:
 
-- **Lead Maintainer:** Milan Lončar (`@fine-ill-build-it`)
+- **Lead Maintainer:** Milan Lončar (`@AgarvaiN`, GitHub organization `fine-ill-build-it`)
 
 All design discussions, bug reports, security disclosures, and roadmap decisions are tracked transparently in this repository on GitHub.
 
@@ -47,5 +47,5 @@ All design discussions, bug reports, security disclosures, and roadmap decisions
 ## Continuity & Stewardship Plan
 
 - All source code, schemas, and community datasets are licensed under the permissive [MIT License](LICENSE), allowing anyone to fork and continue maintenance without restriction.
-- Consistent, trusted contributors who demonstrate strong stewardship of code quality, security, and community norms may be invited by the lead maintainer to become co-maintainers with triage or merge privileges.
-- If the lead maintainer becomes unable to maintain the project for an extended period, maintainership may be transferred to an active co-maintainer or trusted community volunteer.
+- Consistent, trusted contributors who demonstrate strong stewardship of code quality, security, and community norms may be invited by the lead maintainer to become co-maintainers with triage, release, or merge privileges.
+- To ensure project continuity if the lead maintainer becomes incapacitated or otherwise unable to continue, offline recovery credentials and transfer instructions for the `fine-ill-build-it` GitHub organization are maintained in a personal offline recovery lockbox so trusted successors can triage issues, merge changes, and publish releases without prolonged interruption.
