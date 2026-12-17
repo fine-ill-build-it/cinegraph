@@ -83,26 +83,29 @@ jobs:
           format: table
           exit-code: "1"
 
-  docker:
-    name: Multi-Arch Docker Image (GHCR)
+  docker-build:
+    name: Native Docker Build & Gates (${{ matrix.arch }})
     needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-      id-token: write
-      attestations: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          image: mirror.gcr.io/tonistiigi/binfmt:latest
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -113,15 +116,16 @@ jobs:
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
 
-      - name: Build local linux/amd64 image for pre-push gates
+      - name: Build native ${{ matrix.platform }} image for pre-push gates
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64
+          platforms: ${{ matrix.platform }}
           push: false
           load: true
           tags: cinegraph:release-check
-          cache-from: type=gha
+          cache-from: type=gha,scope=docker-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=docker-${{ matrix.arch }}
 
       - name: Smoke-test hardened runtime container before push
         run: |
@@ -165,8 +169,78 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker metadata & OCI labels
+      - name: Extract OCI labels
         id: meta
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          labels: |
+            org.opencontainers.image.title=CineGraph
+            org.opencontainers.image.source=https://github.com/fine-ill-build-it/cinegraph
+            org.opencontainers.image.licenses=MIT
+
+      - name: Push native ${{ matrix.platform }} image by digest with OCI SBOM
+        id: push
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          sbom: true
+          provenance: false
+          cache-from: type=gha,scope=docker-${{ matrix.arch }}
+
+      - name: Export pushed image digest
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -eu
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+
+      - name: Upload architecture digest artifact
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  docker:
+    name: Merge Multi-Arch Manifest & Attest (GHCR)
+    needs: docker-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download architecture digests
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-*
+          path: /tmp/digests
+          merge-multiple: true
+
+      - name: Log in to GitHub Container Registry
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata & tags
+        id: meta
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
@@ -177,32 +251,39 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
             type=sha,prefix=sha-
-          labels: |
-            org.opencontainers.image.title=CineGraph
-            org.opencontainers.image.source=https://github.com/fine-ill-build-it/cinegraph
-            org.opencontainers.image.licenses=MIT
 
-      - name: Build and push multi-arch image with OCI SBOM
-        id: push
+      - name: Create and push multi-arch manifest list
+        id: merge
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          sbom: true
-          provenance: false
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+        shell: bash
+        env:
+          IMAGE_REPO: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          DOCKER_METADATA_OUTPUT_JSON: ${{ steps.meta.outputs.json }}
+        run: |
+          set -euo pipefail
+          mapfile -t TAGS < <(printf '%s' "$DOCKER_METADATA_OUTPUT_JSON" | jq -r '.tags[]')
+          if [ "${#TAGS[@]}" -eq 0 ]; then
+            echo "No tags produced by metadata-action" >&2
+            exit 1
+          fi
+          ARGS=()
+          for tag in "${TAGS[@]}"; do
+            [ -n "$tag" ] && ARGS+=(-t "$tag")
+          done
+          for digest_file in /tmp/digests/*; do
+            ARGS+=("${IMAGE_REPO}@sha256:$(basename "$digest_file")")
+          done
+          docker buildx imagetools create "${ARGS[@]}"
+          MANIFEST_DIGEST=$(docker buildx imagetools inspect "${TAGS[0]}" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          echo "digest=${MANIFEST_DIGEST}" >> "$GITHUB_OUTPUT"
+          docker buildx imagetools inspect "${TAGS[0]}"
 
       - name: Generate Sigstore container build provenance attestation
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          subject-digest: ${{ steps.push.outputs.digest }}
+          subject-digest: ${{ steps.merge.outputs.digest }}
           push-to-registry: true
 
   binaries:

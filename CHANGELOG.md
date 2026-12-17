@@ -2,6 +2,11 @@
 
 All notable changes to CineGraph are documented in this file.
 
+## [0.1.3] - 2026-12-17
+
+### Changed
+- Switched multi-arch Docker release builds from QEMU emulation to parallel native `ubuntu-latest` (`linux/amd64`) and `ubuntu-24.04-arm` (`linux/arm64`) runners with per-architecture hardened container smoke tests, Trivy pre-push scans, manifest-list merging, and Sigstore Build Provenance attestation.
+
 ## [0.1.2] - 2026-12-16
 
 ### Changed
