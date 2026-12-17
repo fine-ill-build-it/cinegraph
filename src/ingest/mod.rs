@@ -258,7 +258,10 @@ mod tests {
         let hub_task = hub.clone();
         let handle = tokio::spawn(async move {
             let guard2 = slot2.acquire_run_guard().await.unwrap();
-            assert_eq!(hub_task.queue_snapshot().get("omdb_enrich").copied(), Some(1));
+            assert_eq!(
+                hub_task.queue_snapshot().get("omdb_enrich").copied(),
+                Some(1)
+            );
             drop(guard2);
         });
 

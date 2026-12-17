@@ -216,7 +216,9 @@ pub fn build_letterboxd_csv(db: &Database) -> anyhow::Result<String> {
         let rating_str = score_opt
             .filter(|v| v.is_finite() && *v > 0.0)
             .map(|s| {
-                let half_stars = ((s.clamp(0.0, 100.0) / 100.0) * 10.0).round().clamp(1.0, 10.0);
+                let half_stars = ((s.clamp(0.0, 100.0) / 100.0) * 10.0)
+                    .round()
+                    .clamp(1.0, 10.0);
                 let stars = half_stars / 2.0;
                 if (stars - stars.round()).abs() < 1e-6 {
                     format!("{:.0}", stars)
@@ -244,7 +246,8 @@ pub fn build_letterboxd_csv(db: &Database) -> anyhow::Result<String> {
     Ok(out)
 }
 
-fn csv_escape(raw: &str) -> String {
+/// Escapes a CSV cell and neutralizes OWASP CWE-1236 spreadsheet formula prefixes.
+pub fn csv_escape(raw: &str) -> String {
     // Prevent CSV / spreadsheet formula injection (OWASP CWE-1236), including leading tabs/CR/whitespace.
     let safe = if raw.starts_with(['=', '+', '-', '@', '\t', '\r'])
         || raw.trim_start().starts_with(['=', '+', '-', '@'])
@@ -287,8 +290,7 @@ mod tests {
         )
         .unwrap();
 
-        db.save_user_rating("tt0133093", 90.0, "quiz")
-            .unwrap();
+        db.save_user_rating("tt0133093", 90.0, "quiz").unwrap();
         db.upsert_jellyfin_collection_sync(&UpsertJellyfinCollectionSync {
             source_kind: "canon".into(),
             source_key: "afi-100".into(),

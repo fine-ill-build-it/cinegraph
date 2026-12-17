@@ -332,9 +332,12 @@ pub async fn add_items_to_jellyfin_collection(
     let cfg = state.config();
     let jellyfin_configured = cfg.jellyfin.is_configured();
     let db = state.db.clone();
-    let jf_ids = tokio::task::spawn_blocking(move || db.resolve_jellyfin_ids_for_imdb_ids(&clean_ids))
-        .await
-        .map_err(|e| ApiError::internal(anyhow::anyhow!("resolve jellyfin ids failed: {e}")))??;
+    let jf_ids =
+        tokio::task::spawn_blocking(move || db.resolve_jellyfin_ids_for_imdb_ids(&clean_ids))
+            .await
+            .map_err(|e| {
+                ApiError::internal(anyhow::anyhow!("resolve jellyfin ids failed: {e}"))
+            })??;
 
     let matched_jellyfin_count = jf_ids.len();
     let unmatched_count = requested_count.saturating_sub(matched_jellyfin_count);
@@ -476,8 +479,9 @@ async fn execute_single_collection_sync(
             removed: 0,
             kept_from_jellyfin: 0,
             respected_removals: 0,
-            message: "Jellyfin is not configured — enable Jellyfin in Settings to sync collections."
-                .to_string(),
+            message:
+                "Jellyfin is not configured — enable Jellyfin in Settings to sync collections."
+                    .to_string(),
         });
     }
 

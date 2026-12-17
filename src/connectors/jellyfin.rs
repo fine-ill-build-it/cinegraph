@@ -291,13 +291,18 @@ impl JellyfinClient {
 
         let col_id = validate_user_id(&created.id)?.to_string();
         if initial_ids.len() > 50 {
-            self.add_collection_items(&col_id, &initial_ids[50..]).await?;
+            self.add_collection_items(&col_id, &initial_ids[50..])
+                .await?;
         }
         Ok(col_id)
     }
 
     /// Adds item IDs to an existing Jellyfin collection in polite 50-item chunks.
-    pub async fn add_collection_items(&self, collection_id: &str, item_ids: &[String]) -> Result<()> {
+    pub async fn add_collection_items(
+        &self,
+        collection_id: &str,
+        item_ids: &[String],
+    ) -> Result<()> {
         if item_ids.is_empty() {
             return Ok(());
         }
@@ -358,7 +363,10 @@ impl JellyfinClient {
         collection_name: &str,
         desired_ids: &[String],
     ) -> Result<(String, usize, usize)> {
-        let mut resolved_id = match existing_collection_id.map(str::trim).filter(|s| !s.is_empty()) {
+        let mut resolved_id = match existing_collection_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             Some(id) => Some(id.to_string()),
             None => self.find_collection_by_name(collection_name).await?,
         };
@@ -425,8 +433,8 @@ impl JellyfinClient {
         }
 
         if let Some(id) = resolved_id {
-            let current_ids = current_ids_opt
-                .context("failed to read current Jellyfin collection items")?;
+            let current_ids =
+                current_ids_opt.context("failed to read current Jellyfin collection items")?;
             if req.pull_only {
                 let mut dedup_cur = Vec::new();
                 let mut seen = HashSet::new();
@@ -487,7 +495,9 @@ impl JellyfinClient {
                 initial.push(id.clone());
             }
         }
-        let created_id = self.create_collection(req.collection_name, &initial).await?;
+        let created_id = self
+            .create_collection(req.collection_name, &initial)
+            .await?;
         Ok(TwoWayCollectionSyncOutcome {
             collection_id: created_id,
             final_ids: initial.clone(),
@@ -840,7 +850,10 @@ mod tests {
             &[],
         );
         assert_eq!(first.to_add, vec!["cg_new".to_string()]);
-        assert!(first.to_remove.is_empty(), "must never wipe pre-existing Jellyfin items");
+        assert!(
+            first.to_remove.is_empty(),
+            "must never wipe pre-existing Jellyfin items"
+        );
         assert_eq!(first.new_pinned, vec!["jf_manual".to_string()]);
         assert_eq!(first.kept_from_jellyfin, 1);
 
@@ -852,8 +865,14 @@ mod tests {
             &first.new_pinned,
             &first.new_excluded,
         );
-        assert!(second.to_add.is_empty(), "must NOT re-add 'shared' that user removed in Jellyfin");
-        assert!(second.to_remove.is_empty(), "must NOT remove 'jf_extra' that user added in Jellyfin");
+        assert!(
+            second.to_add.is_empty(),
+            "must NOT re-add 'shared' that user removed in Jellyfin"
+        );
+        assert!(
+            second.to_remove.is_empty(),
+            "must NOT remove 'jf_extra' that user added in Jellyfin"
+        );
         assert_eq!(second.new_excluded, vec!["shared".to_string()]);
         assert_eq!(second.respected_removals, 1);
         assert_eq!(second.kept_from_jellyfin, 2);

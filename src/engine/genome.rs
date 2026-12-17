@@ -297,7 +297,9 @@ pub fn compute_genome_profile(db: &Database) -> Result<ComputedGenomeProfile> {
             if let Some(y) = m.year {
                 *watched_by_decade.entry((y / 10) * 10).or_default() += 1;
             }
-            if let Some(primary) = primary_country_for_cinema(&m.countries, m.original_lang.as_deref()) {
+            if let Some(primary) =
+                primary_country_for_cinema(&m.countries, m.original_lang.as_deref())
+            {
                 *watched_by_country.entry(primary).or_default() += 1;
             }
         }
@@ -423,7 +425,10 @@ pub fn compute_genome_profile(db: &Database) -> Result<ComputedGenomeProfile> {
         if effective > 0.0 {
             effective_weights.insert(
                 key.clone(),
-                (effective, format_feature_chip(&acc.feature_type, &acc.label)),
+                (
+                    effective,
+                    format_feature_chip(&acc.feature_type, &acc.label),
+                ),
             );
         }
 
@@ -492,7 +497,8 @@ pub fn score_candidate_against_genome(
     }
     for (kid, kname) in cand.keywords {
         let norm_kw = kname.trim().to_ascii_lowercase();
-        if !norm_kw.is_empty() && !is_boilerplate_keyword(&norm_kw) && !tag_norms.contains(&norm_kw) {
+        if !norm_kw.is_empty() && !is_boilerplate_keyword(&norm_kw) && !tag_norms.contains(&norm_kw)
+        {
             keys.insert(format!("keyword:{kid}"));
         }
     }
@@ -571,7 +577,12 @@ pub fn compute_taste_genome(
     if !profile.effective_weights.is_empty() {
         let mut top_person_ids: Vec<i64> = Vec::new();
         let mut top_keyword_ids: Vec<i64> = Vec::new();
-        for feat in profile.top_features.iter().filter(|f| f.effective_weight > 0.0).take(30) {
+        for feat in profile
+            .top_features
+            .iter()
+            .filter(|f| f.effective_weight > 0.0)
+            .take(30)
+        {
             if matches!(
                 feat.feature_type.as_str(),
                 "director" | "cinematographer" | "composer" | "writer"
@@ -733,7 +744,10 @@ pub fn compute_taste_genome(
     };
 
     let scored_iter: Vec<TopGenomeCandidate> = if fetched_cands.len() >= 128 {
-        fetched_cands.into_par_iter().filter_map(score_cand).collect()
+        fetched_cands
+            .into_par_iter()
+            .filter_map(score_cand)
+            .collect()
     } else {
         fetched_cands.into_iter().filter_map(score_cand).collect()
     };
@@ -779,7 +793,11 @@ pub fn compute_taste_genome(
 }
 
 fn normalize_tag(raw: &str) -> Option<String> {
-    let cleaned = raw.trim().trim_start_matches('#').trim().to_ascii_lowercase();
+    let cleaned = raw
+        .trim()
+        .trim_start_matches('#')
+        .trim()
+        .to_ascii_lowercase();
     if cleaned.is_empty() {
         None
     } else {
@@ -921,10 +939,7 @@ fn build_base_features(
 
 pub type CreditsByMovie = HashMap<String, Vec<(i64, String, String)>>;
 
-pub fn batch_load_craft_credits(
-    conn: &Connection,
-    ids: &[String],
-) -> Result<CreditsByMovie> {
+pub fn batch_load_craft_credits(conn: &Connection, ids: &[String]) -> Result<CreditsByMovie> {
     let mut out: CreditsByMovie = HashMap::new();
     for chunk in ids.chunks(BATCH_CHUNK_SIZE) {
         let ph = vec!["?"; chunk.len()].join(", ");
@@ -1080,7 +1095,11 @@ fn compute_corpus_df<T>(
         let p: Vec<SqlValue> = chunk.iter().copied().map(SqlValue::Integer).collect();
         let mut stmt = conn.prepare(&sql)?;
         let rows = stmt.query_map(params_from_iter(p.iter()), |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
         })?;
         for row in rows {
             let (role, pid, cnt) = row?;
@@ -1221,8 +1240,18 @@ fn hydrate_genome_winners(
 
     let mut out = Vec::with_capacity(winners.len());
     for w in winners {
-        if let Some((_, tmdb_id, title, year, runtime_min, genres, poster_path, imdb_rating, imdb_votes, library)) =
-            meta_map.remove(&w.imdb_id)
+        if let Some((
+            _,
+            tmdb_id,
+            title,
+            year,
+            runtime_min,
+            genres,
+            poster_path,
+            imdb_rating,
+            imdb_votes,
+            library,
+        )) = meta_map.remove(&w.imdb_id)
         {
             out.push(GenomeDiscoveryItem {
                 imdb_id: w.imdb_id,
@@ -1589,10 +1618,12 @@ mod tests {
 
         let report = compute_taste_genome(&db, 0.3, 10, None).unwrap();
         assert_eq!(report.positive_library_count, 2);
-        assert!(report
-            .top_features
-            .iter()
-            .any(|f| f.feature_key == "director:137427"));
+        assert!(
+            report
+                .top_features
+                .iter()
+                .any(|f| f.feature_key == "director:137427")
+        );
         assert_eq!(report.filmography_gaps.len(), 1);
         assert_eq!(report.filmography_gaps[0].missing_imdb_id, "tt0000003");
 
@@ -1718,9 +1749,18 @@ mod tests {
                 vec!["US".into()],
                 "en",
                 vec![
-                    KeywordInput { keyword_id: 1, keyword_name: "aftercreditsstinger".into() },
-                    KeywordInput { keyword_id: 2, keyword_name: "vibes".into() },
-                    KeywordInput { keyword_id: 3, keyword_name: "cyberpunk".into() },
+                    KeywordInput {
+                        keyword_id: 1,
+                        keyword_name: "aftercreditsstinger".into(),
+                    },
+                    KeywordInput {
+                        keyword_id: 2,
+                        keyword_name: "vibes".into(),
+                    },
+                    KeywordInput {
+                        keyword_id: 3,
+                        keyword_name: "cyberpunk".into(),
+                    },
                 ],
             ),
             (
@@ -1729,7 +1769,10 @@ mod tests {
                 &dir_a,
                 vec!["US".into()],
                 "en",
-                vec![KeywordInput { keyword_id: 3, keyword_name: "cyberpunk".into() }],
+                vec![KeywordInput {
+                    keyword_id: 3,
+                    keyword_name: "cyberpunk".into(),
+                }],
             ),
             ("tt1000003", 103, &dir_a, vec!["US".into()], "en", vec![]),
             (
@@ -1740,14 +1783,7 @@ mod tests {
                 "en",
                 vec![],
             ),
-            (
-                "tt1000005",
-                105,
-                &dir_b,
-                vec!["DK".into()],
-                "da",
-                vec![],
-            ),
+            ("tt1000005", 105, &dir_b, vec!["DK".into()], "da", vec![]),
             ("tt1000006", 106, &dir_b, vec!["US".into()], "en", vec![]),
         ] {
             db.save_tmdb_enrichment(
@@ -1826,13 +1862,34 @@ mod tests {
             .find(|f| f.feature_key == "country:US")
             .unwrap()
             .effective_weight;
-        assert!(dir_w > en_w, "director {dir_w} should outrank language:en {en_w}");
-        assert!(dir_w > us_w, "director {dir_w} should outrank country:US {us_w}");
+        assert!(
+            dir_w > en_w,
+            "director {dir_w} should outrank language:en {en_w}"
+        );
+        assert!(
+            dir_w > us_w,
+            "director {dir_w} should outrank country:US {us_w}"
+        );
 
         // Boilerplate keyword and duplicate tag keyword must be filtered out
-        assert!(!report.top_features.iter().any(|f| f.feature_key == "keyword:1"));
-        assert!(!report.top_features.iter().any(|f| f.feature_key == "keyword:2"));
-        assert!(report.top_features.iter().any(|f| f.feature_key == "tag:vibes"));
+        assert!(
+            !report
+                .top_features
+                .iter()
+                .any(|f| f.feature_key == "keyword:1")
+        );
+        assert!(
+            !report
+                .top_features
+                .iter()
+                .any(|f| f.feature_key == "keyword:2")
+        );
+        assert!(
+            report
+                .top_features
+                .iter()
+                .any(|f| f.feature_key == "tag:vibes")
+        );
 
         // Filmography gap for Auteur One has only tt1000003 (composite < 70), so it must be excluded
         assert!(

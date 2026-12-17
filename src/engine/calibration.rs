@@ -229,10 +229,8 @@ pub fn match_critics(
         .map(|(id, s)| (*id, z_score(*s, user_mean, user_std)))
         .collect();
 
-    let critic_map: FxHashMap<&str, &CriticRow> = critics
-        .iter()
-        .map(|c| (c.critic_id.as_str(), c))
-        .collect();
+    let critic_map: FxHashMap<&str, &CriticRow> =
+        critics.iter().map(|c| (c.critic_id.as_str(), c)).collect();
 
     let mut pairs_by_critic: FxHashMap<&str, Vec<(f64, f64)>> = FxHashMap::default();
     for rev in reviews {
@@ -389,10 +387,8 @@ pub fn pick_next_calibration_movie_for_pool(
         return Ok(None);
     }
 
-    let critic_map: HashMap<&str, &CriticRow> = critics
-        .iter()
-        .map(|c| (c.critic_id.as_str(), c))
-        .collect();
+    let critic_map: HashMap<&str, &CriticRow> =
+        critics.iter().map(|c| (c.critic_id.as_str(), c)).collect();
 
     let mut movie_top_z: HashMap<&str, Vec<f64>> = HashMap::new();
     for rev in &reviews {
@@ -676,7 +672,10 @@ pub fn build_following_feed(
         ranked_candidates.truncate(target_limit);
     }
 
-    let ids: Vec<String> = ranked_candidates.iter().map(|(id, _, _)| id.clone()).collect();
+    let ids: Vec<String> = ranked_candidates
+        .iter()
+        .map(|(id, _, _)| id.clone())
+        .collect();
     let conn = db.conn()?;
     let mut hydrated: HashMap<String, FollowingMovieMeta> = HashMap::with_capacity(ids.len());
 
@@ -790,11 +789,7 @@ pub fn filter_for_auto_pull<'a>(
         return Vec::new();
     }
     let cap = rule.max_grabs_per_run.min(MAX_AUTO_PULL_GRABS);
-    let want_genres: HashSet<String> = rule
-        .genres
-        .iter()
-        .map(|g| g.to_ascii_lowercase())
-        .collect();
+    let want_genres: HashSet<String> = rule.genres.iter().map(|g| g.to_ascii_lowercase()).collect();
 
     feed.iter()
         .filter(|item| {
@@ -859,38 +854,124 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let scoring = ScoringConfig::default();
 
-        let movies: Vec<ImdbMovieInput> = ["tt0000001", "tt0000002", "tt0000003", "tt0000004", "tt0000005"]
-            .into_iter()
-            .enumerate()
-            .map(|(i, id)| ImdbMovieInput {
-                imdb_id: id.into(),
-                title: format!("Film {i}"),
-                original_title: None,
-                year: Some(2015 + i as i32),
-                runtime_min: Some(115),
-                genres: vec!["Sci-Fi".into()],
-                imdb_rating: 7.8,
-                imdb_votes: 100_000,
-            })
-            .collect();
+        let movies: Vec<ImdbMovieInput> = [
+            "tt0000001",
+            "tt0000002",
+            "tt0000003",
+            "tt0000004",
+            "tt0000005",
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, id)| ImdbMovieInput {
+            imdb_id: id.into(),
+            title: format!("Film {i}"),
+            original_title: None,
+            year: Some(2015 + i as i32),
+            runtime_min: Some(115),
+            genres: vec!["Sci-Fi".into()],
+            imdb_rating: 7.8,
+            imdb_votes: 100_000,
+        })
+        .collect();
         db.bulk_upsert_imdb_movies(&movies, &scoring).unwrap();
 
         db.import_critic_corpus(
             &[
-                CriticInput { critic_id: "ally".into(), name: "Harsh Ally".into(), publication: None, feed_url: None },
-                CriticInput { critic_id: "nemesis".into(), name: "Anti Critic".into(), publication: None, feed_url: None },
+                CriticInput {
+                    critic_id: "ally".into(),
+                    name: "Harsh Ally".into(),
+                    publication: None,
+                    feed_url: None,
+                },
+                CriticInput {
+                    critic_id: "nemesis".into(),
+                    name: "Anti Critic".into(),
+                    publication: None,
+                    feed_url: None,
+                },
             ],
             &[
-                CriticReviewInput { critic_id: "ally".into(), imdb_id: "tt0000001".into(), score_0_100: 70.0, original_grade: None, review_url: None, published_at: None },
-                CriticReviewInput { critic_id: "ally".into(), imdb_id: "tt0000002".into(), score_0_100: 40.0, original_grade: None, review_url: None, published_at: None },
-                CriticReviewInput { critic_id: "ally".into(), imdb_id: "tt0000003".into(), score_0_100: 55.0, original_grade: None, review_url: None, published_at: None },
-                CriticReviewInput { critic_id: "ally".into(), imdb_id: "tt0000004".into(), score_0_100: 85.0, original_grade: None, review_url: None, published_at: None },
-                CriticReviewInput { critic_id: "ally".into(), imdb_id: "tt0000005".into(), score_0_100: 92.0, original_grade: Some("A".into()), review_url: None, published_at: None },
-                CriticReviewInput { critic_id: "nemesis".into(), imdb_id: "tt0000001".into(), score_0_100: 40.0, original_grade: None, review_url: None, published_at: None },
-                CriticReviewInput { critic_id: "nemesis".into(), imdb_id: "tt0000002".into(), score_0_100: 95.0, original_grade: None, review_url: None, published_at: None },
-                CriticReviewInput { critic_id: "nemesis".into(), imdb_id: "tt0000003".into(), score_0_100: 70.0, original_grade: None, review_url: None, published_at: None },
-                CriticReviewInput { critic_id: "nemesis".into(), imdb_id: "tt0000004".into(), score_0_100: 30.0, original_grade: None, review_url: None, published_at: None },
-                CriticReviewInput { critic_id: "nemesis".into(), imdb_id: "tt0000005".into(), score_0_100: 20.0, original_grade: Some("F".into()), review_url: None, published_at: None },
+                CriticReviewInput {
+                    critic_id: "ally".into(),
+                    imdb_id: "tt0000001".into(),
+                    score_0_100: 70.0,
+                    original_grade: None,
+                    review_url: None,
+                    published_at: None,
+                },
+                CriticReviewInput {
+                    critic_id: "ally".into(),
+                    imdb_id: "tt0000002".into(),
+                    score_0_100: 40.0,
+                    original_grade: None,
+                    review_url: None,
+                    published_at: None,
+                },
+                CriticReviewInput {
+                    critic_id: "ally".into(),
+                    imdb_id: "tt0000003".into(),
+                    score_0_100: 55.0,
+                    original_grade: None,
+                    review_url: None,
+                    published_at: None,
+                },
+                CriticReviewInput {
+                    critic_id: "ally".into(),
+                    imdb_id: "tt0000004".into(),
+                    score_0_100: 85.0,
+                    original_grade: None,
+                    review_url: None,
+                    published_at: None,
+                },
+                CriticReviewInput {
+                    critic_id: "ally".into(),
+                    imdb_id: "tt0000005".into(),
+                    score_0_100: 92.0,
+                    original_grade: Some("A".into()),
+                    review_url: None,
+                    published_at: None,
+                },
+                CriticReviewInput {
+                    critic_id: "nemesis".into(),
+                    imdb_id: "tt0000001".into(),
+                    score_0_100: 40.0,
+                    original_grade: None,
+                    review_url: None,
+                    published_at: None,
+                },
+                CriticReviewInput {
+                    critic_id: "nemesis".into(),
+                    imdb_id: "tt0000002".into(),
+                    score_0_100: 95.0,
+                    original_grade: None,
+                    review_url: None,
+                    published_at: None,
+                },
+                CriticReviewInput {
+                    critic_id: "nemesis".into(),
+                    imdb_id: "tt0000003".into(),
+                    score_0_100: 70.0,
+                    original_grade: None,
+                    review_url: None,
+                    published_at: None,
+                },
+                CriticReviewInput {
+                    critic_id: "nemesis".into(),
+                    imdb_id: "tt0000004".into(),
+                    score_0_100: 30.0,
+                    original_grade: None,
+                    review_url: None,
+                    published_at: None,
+                },
+                CriticReviewInput {
+                    critic_id: "nemesis".into(),
+                    imdb_id: "tt0000005".into(),
+                    score_0_100: 20.0,
+                    original_grade: Some("F".into()),
+                    review_url: None,
+                    published_at: None,
+                },
             ],
         )
         .unwrap();

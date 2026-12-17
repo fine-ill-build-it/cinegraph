@@ -368,7 +368,9 @@ mod tests {
         assert_eq!(mapped[0].tags, vec!["Vibes", "Late Night"]);
         assert_eq!(
             mapped[0].media_url.as_deref(),
-            Some("https://app.plex.tv/desktop/#!/server/srv-abc123/details?key=%2Flibrary%2Fmetadata%2F4210")
+            Some(
+                "https://app.plex.tv/desktop/#!/server/srv-abc123/details?key=%2Flibrary%2Fmetadata%2F4210"
+            )
         );
 
         assert_eq!(mapped[1].imdb_id.as_deref(), Some("tt0112471"));

@@ -93,7 +93,9 @@ pub async fn trigger_imdb_sync(
     let slot = state
         .jobs
         .reserve_queued_job("imdb_sync", 2)
-        .ok_or_else(|| ApiError::conflict("IMDb sync queue is already full (wait for active run)"))?;
+        .ok_or_else(|| {
+            ApiError::conflict("IMDb sync queue is already full (wait for active run)")
+        })?;
     let queue_position = slot.queue_position();
     let queued = queue_position > 0;
 
@@ -316,8 +318,7 @@ pub async fn run_library_sync(state: &AppState, target: &str, job_id: &str) -> a
         match res {
             Ok(items) => {
                 let db = state.db.clone();
-                match tokio::task::spawn_blocking(move || db.sync_arr_library(source, &items))
-                    .await
+                match tokio::task::spawn_blocking(move || db.sync_arr_library(source, &items)).await
                 {
                     Ok(Ok(summary)) => {
                         info!(
@@ -348,8 +349,7 @@ pub async fn run_library_sync(state: &AppState, target: &str, job_id: &str) -> a
         match res {
             Ok(items) => {
                 let db = state.db.clone();
-                match tokio::task::spawn_blocking(move || db.sync_arr_library(source, &items))
-                    .await
+                match tokio::task::spawn_blocking(move || db.sync_arr_library(source, &items)).await
                 {
                     Ok(Ok(summary)) => {
                         info!(
@@ -410,8 +410,10 @@ pub async fn run_library_sync(state: &AppState, target: &str, job_id: &str) -> a
         match res {
             Ok(items) => {
                 let db = state.db.clone();
-                match tokio::task::spawn_blocking(move || db.sync_media_server_library("plex", &items))
-                    .await
+                match tokio::task::spawn_blocking(move || {
+                    db.sync_media_server_library("plex", &items)
+                })
+                .await
                 {
                     Ok(Ok(summary)) => {
                         info!(
@@ -442,8 +444,10 @@ pub async fn run_library_sync(state: &AppState, target: &str, job_id: &str) -> a
         match res {
             Ok(items) => {
                 let db = state.db.clone();
-                match tokio::task::spawn_blocking(move || db.sync_media_server_library("emby", &items))
-                    .await
+                match tokio::task::spawn_blocking(move || {
+                    db.sync_media_server_library("emby", &items)
+                })
+                .await
                 {
                     Ok(Ok(summary)) => {
                         info!(
@@ -502,7 +506,11 @@ pub async fn run_library_sync(state: &AppState, target: &str, job_id: &str) -> a
     Ok(())
 }
 
-async fn check_connector_health<F, Fut>(source: &'static str, configured: bool, check: F) -> ConnectorHealth
+async fn check_connector_health<F, Fut>(
+    source: &'static str,
+    configured: bool,
+    check: F,
+) -> ConnectorHealth
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = anyhow::Result<ConnectorHealth>>,
@@ -640,17 +648,18 @@ pub async fn grab_movie(
     if resolved_tmdb_id.is_none() {
         let db_lookup = state.db.clone();
         let id_clone = imdb_id.clone();
-        resolved_tmdb_id = match tokio::task::spawn_blocking(move || db_lookup.lookup_tmdb_id(&id_clone)).await {
-            Ok(Ok(tid)) => tid,
-            Ok(Err(err)) => {
-                warn!(imdb_id = %imdb_id, error = %err, "lookup_tmdb_id failed during grab");
-                None
-            }
-            Err(err) => {
-                warn!(imdb_id = %imdb_id, error = %err, "lookup_tmdb_id task join failed");
-                None
-            }
-        };
+        resolved_tmdb_id =
+            match tokio::task::spawn_blocking(move || db_lookup.lookup_tmdb_id(&id_clone)).await {
+                Ok(Ok(tid)) => tid,
+                Ok(Err(err)) => {
+                    warn!(imdb_id = %imdb_id, error = %err, "lookup_tmdb_id failed during grab");
+                    None
+                }
+                Err(err) => {
+                    warn!(imdb_id = %imdb_id, error = %err, "lookup_tmdb_id task join failed");
+                    None
+                }
+            };
     }
     if resolved_tmdb_id.is_none() {
         let cfg = state.config();
@@ -865,70 +874,78 @@ pub(crate) fn resolve_batch_grab_candidates(
             })
             .optional()?;
 
-        let (tmdb_id, title, year, composite_score, in_arr, has_file, raw_tier, recommended_edition) =
-            if let Some(found) = row {
-                (
-                    raw.tmdb_id.filter(|&id| id > 0).or(found.0),
-                    raw.title
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(String::from)
-                        .unwrap_or(found.1),
-                    raw.year.or(found.2),
-                    found.3,
-                    found.4,
-                    found.5,
-                    found.6,
-                    found.7,
-                )
-            } else if let Some((t_title, t_year, t_tier, t_ed, in_arr, has_file)) = tg_only
-                .query_row(params![imdb_id], |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, Option<i32>>(1)?,
-                        r.get::<_, Option<String>>(2)?,
-                        r.get::<_, Option<String>>(3)?,
-                        r.get::<_, i64>(4)? != 0,
-                        r.get::<_, i64>(5)? != 0,
-                    ))
-                })
-                .optional()?
-            {
-                (
-                    raw.tmdb_id.filter(|&id| id > 0),
-                    raw.title
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(String::from)
-                        .unwrap_or(t_title),
-                    raw.year.or(t_year),
-                    None,
-                    in_arr,
-                    has_file,
-                    t_tier,
-                    t_ed,
-                )
-            } else {
-                let fallback_title = raw
-                    .title
+        let (
+            tmdb_id,
+            title,
+            year,
+            composite_score,
+            in_arr,
+            has_file,
+            raw_tier,
+            recommended_edition,
+        ) = if let Some(found) = row {
+            (
+                raw.tmdb_id.filter(|&id| id > 0).or(found.0),
+                raw.title
                     .as_deref()
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(String::from)
-                    .unwrap_or_else(|| imdb_id.clone());
-                (
-                    raw.tmdb_id.filter(|&id| id > 0),
-                    fallback_title,
-                    raw.year,
-                    None,
-                    false,
-                    false,
-                    None,
-                    None,
-                )
-            };
+                    .unwrap_or(found.1),
+                raw.year.or(found.2),
+                found.3,
+                found.4,
+                found.5,
+                found.6,
+                found.7,
+            )
+        } else if let Some((t_title, t_year, t_tier, t_ed, in_arr, has_file)) = tg_only
+            .query_row(params![imdb_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<i32>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, i64>(4)? != 0,
+                    r.get::<_, i64>(5)? != 0,
+                ))
+            })
+            .optional()?
+        {
+            (
+                raw.tmdb_id.filter(|&id| id > 0),
+                raw.title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(String::from)
+                    .unwrap_or(t_title),
+                raw.year.or(t_year),
+                None,
+                in_arr,
+                has_file,
+                t_tier,
+                t_ed,
+            )
+        } else {
+            let fallback_title = raw
+                .title
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .unwrap_or_else(|| imdb_id.clone());
+            (
+                raw.tmdb_id.filter(|&id| id > 0),
+                fallback_title,
+                raw.year,
+                None,
+                false,
+                false,
+                None,
+                None,
+            )
+        };
 
         if in_arr || has_file {
             skipped_owned += 1;
@@ -1275,13 +1292,18 @@ pub async fn trigger_enrich_sync(
     } else {
         req.limit.unwrap_or(50).clamp(1, 500)
     };
-    let single_imdb = match req.imdb_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(raw) => Some(
-            parse_valid_imdb_id(raw)
-                .ok_or_else(|| ApiError::bad_request("invalid imdb_id format (expected ttNNNNNNN)"))?,
-        ),
-        None => None,
-    };
+    let single_imdb =
+        match req
+            .imdb_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(raw) => Some(parse_valid_imdb_id(raw).ok_or_else(|| {
+                ApiError::bad_request("invalid imdb_id format (expected ttNNNNNNN)")
+            })?),
+            None => None,
+        };
 
     let cfg = state.config();
     let want_tmdb = (source == "all" || source == "tmdb") && !cfg.tmdb.api_key.is_empty();
@@ -1298,7 +1320,9 @@ pub async fn trigger_enrich_sync(
             state
                 .jobs
                 .reserve_queued_job("tmdb_enrich", 4)
-                .ok_or_else(|| ApiError::conflict("TMDB enrichment queue is full — wait a moment"))?,
+                .ok_or_else(|| {
+                    ApiError::conflict("TMDB enrichment queue is full — wait a moment")
+                })?,
         )
     } else {
         None
@@ -1309,7 +1333,9 @@ pub async fn trigger_enrich_sync(
             state
                 .jobs
                 .reserve_queued_job("omdb_enrich", 4)
-                .ok_or_else(|| ApiError::conflict("OMDb enrichment queue is full — wait a moment"))?,
+                .ok_or_else(|| {
+                    ApiError::conflict("OMDb enrichment queue is full — wait a moment")
+                })?,
         )
     } else {
         None
@@ -1469,7 +1495,14 @@ async fn run_tmdb_lane(
         format!("TMDB({id}): {}", if ok { "ok" } else { "not found" })
     } else {
         let stats = tmdb
-            .enrich_batch_scoped(&state.db, &cfg.scoring, library_only, limit, &state.jobs, job_id)
+            .enrich_batch_scoped(
+                &state.db,
+                &cfg.scoring,
+                library_only,
+                limit,
+                &state.jobs,
+                job_id,
+            )
             .await?;
         if stats.attempted == 0 && !emit_if_empty {
             return Ok(());
@@ -1505,13 +1538,18 @@ async fn run_omdb_lane(
         return Ok(());
     }
     let note = if let Some(id) = single_imdb {
-        let ok = omdb
-            .enrich_one_cached(&state.db, &cfg.scoring, id)
-            .await?;
+        let ok = omdb.enrich_one_cached(&state.db, &cfg.scoring, id).await?;
         format!("OMDb({id}): {}", if ok { "updated" } else { "cached" })
     } else {
         let stats = omdb
-            .enrich_batch_scoped(&state.db, &cfg.scoring, library_only, limit, &state.jobs, job_id)
+            .enrich_batch_scoped(
+                &state.db,
+                &cfg.scoring,
+                library_only,
+                limit,
+                &state.jobs,
+                job_id,
+            )
             .await?;
         if stats.attempted == 0 {
             if !emit_if_empty {
@@ -1627,7 +1665,9 @@ pub async fn trigger_critics_sync(
         let Some(_guard) = slot.acquire_run_guard().await else {
             return;
         };
-        if let Err(err) = sync_builtin_critics(&state_clone.db, &state_clone.jobs, &job_id_clone).await {
+        if let Err(err) =
+            sync_builtin_critics(&state_clone.db, &state_clone.jobs, &job_id_clone).await
+        {
             error!(error = %format!("{err:#}"), "critics sync failed");
             state_clone.jobs.progress(
                 &job_id_clone,
@@ -1778,22 +1818,35 @@ mod tests {
         names.insert("1".into(), "Any".into());
 
         let inputs = vec![
-            BatchGrabInputItem { imdb_id: "tt0103064".into(), tmdb_id: None, title: None, year: None },
-            BatchGrabInputItem { imdb_id: "tt0335266".into(), tmdb_id: None, title: None, year: None },
-            BatchGrabInputItem { imdb_id: "tt0062622".into(), tmdb_id: None, title: None, year: None },
-            BatchGrabInputItem { imdb_id: "tt9999999".into(), tmdb_id: None, title: None, year: None },
+            BatchGrabInputItem {
+                imdb_id: "tt0103064".into(),
+                tmdb_id: None,
+                title: None,
+                year: None,
+            },
+            BatchGrabInputItem {
+                imdb_id: "tt0335266".into(),
+                tmdb_id: None,
+                title: None,
+                year: None,
+            },
+            BatchGrabInputItem {
+                imdb_id: "tt0062622".into(),
+                tmdb_id: None,
+                title: None,
+                year: None,
+            },
+            BatchGrabInputItem {
+                imdb_id: "tt9999999".into(),
+                tmdb_id: None,
+                title: None,
+                year: None,
+            },
         ];
 
-        let (cands, owned, low) = resolve_batch_grab_candidates(
-            &db,
-            &inputs,
-            Some(70.0),
-            &mappings,
-            &names,
-            "1",
-            "Any",
-        )
-        .unwrap();
+        let (cands, owned, low) =
+            resolve_batch_grab_candidates(&db, &inputs, Some(70.0), &mappings, &names, "1", "Any")
+                .unwrap();
 
         assert_eq!(owned, 0);
         assert_eq!(low, 1);

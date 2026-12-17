@@ -312,7 +312,10 @@ pub fn normalize_audio_format(
     relative_path: Option<&str>,
 ) -> Option<String> {
     let codec = audio_codec.unwrap_or("").trim().to_ascii_lowercase();
-    let extra = additional_features.unwrap_or("").trim().to_ascii_lowercase();
+    let extra = additional_features
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     let combined = format!("{codec} {extra}");
 
     if combined.contains("atmos") {
@@ -324,7 +327,10 @@ pub fn normalize_audio_format(
     if combined.contains("truehd") {
         return Some("TrueHD".to_string());
     }
-    if combined.contains("dts-hd ma") || combined.contains("dts-hd.ma") || combined.contains("dtshd") {
+    if combined.contains("dts-hd ma")
+        || combined.contains("dts-hd.ma")
+        || combined.contains("dtshd")
+    {
         return Some("DTS-HD MA".to_string());
     }
     if combined.contains("dts") {
@@ -503,9 +509,7 @@ pub fn build_arr_web_url(
         }
         Some("scryer") => {
             let raw_base = valid_base(scryer_url)?;
-            let base = raw_base
-                .strip_suffix("/graphql")
-                .unwrap_or(&raw_base);
+            let base = raw_base.strip_suffix("/graphql").unwrap_or(&raw_base);
             if let Some(aid) = arr_id.map(str::trim).filter(|s| !s.is_empty()) {
                 let encoded = encode_uri_component(aid);
                 Some(format!("{base}/movies/{encoded}"))

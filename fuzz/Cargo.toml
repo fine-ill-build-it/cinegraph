@@ -1,0 +1,46 @@
+[package]
+name = "cinegraph-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.cinegraph]
+path = ".."
+
+# Isolate fuzzing from the root package so stable builds and cargo-deny are unaffected.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "rss_parser"
+path = "fuzz_targets/rss_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fts_sanitizer"
+path = "fuzz_targets/fts_sanitizer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "imdb_tsv"
+path = "fuzz_targets/imdb_tsv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "media_tokens"
+path = "fuzz_targets/media_tokens.rs"
+test = false
+doc = false
+bench = false

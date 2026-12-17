@@ -121,7 +121,12 @@ fn summarize_radarr_profile(raw: RawRadarrQualityProfile) -> RadarrQualityProfil
         if let Some(cid) = cutoff_id {
             if item.id == Some(cid) {
                 acc.cutoff_idx = Some(top_idx);
-                if let Some(n) = item.name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                if let Some(n) = item
+                    .name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
                     acc.cutoff_name = Some(n.to_string());
                 }
             }
@@ -135,11 +140,7 @@ fn summarize_radarr_profile(raw: RawRadarrQualityProfile) -> RadarrQualityProfil
             }
         }
         if let Some(q) = item.quality.as_ref() {
-            let name_lower = q
-                .name
-                .as_deref()
-                .unwrap_or("")
-                .to_ascii_lowercase();
+            let name_lower = q.name.as_deref().unwrap_or("").to_ascii_lowercase();
             let res = q.resolution.unwrap_or_else(|| {
                 if name_lower.contains("2160") || name_lower.contains("4k") {
                     2160
@@ -282,7 +283,11 @@ impl RadarrClient {
                 .json::<Vec<RawRadarrQualityProfile>>()
                 .await
                 .context("failed to decode Radarr quality profiles")
-                .map(|list| list.into_iter().map(summarize_radarr_profile).collect::<Vec<_>>())
+                .map(|list| {
+                    list.into_iter()
+                        .map(summarize_radarr_profile)
+                        .collect::<Vec<_>>()
+                })
         };
 
         let folders_fut = async {
@@ -452,14 +457,15 @@ impl ArrClient for RadarrClient {
                 .json::<Vec<RawRadarrQualityProfile>>()
                 .await
                 .ok()
-                .map(|list| list.into_iter().map(summarize_radarr_profile).collect::<Vec<_>>())
+                .map(|list| {
+                    list.into_iter()
+                        .map(summarize_radarr_profile)
+                        .collect::<Vec<_>>()
+                })
         };
 
-        let (movies, profiles_opt, downloading_ids) = tokio::join!(
-            movies_fut,
-            profiles_fut,
-            self.fetch_downloading_movie_ids()
-        );
+        let (movies, profiles_opt, downloading_ids) =
+            tokio::join!(movies_fut, profiles_fut, self.fetch_downloading_movie_ids());
         let movies = movies?;
         let downloading_ids = downloading_ids?;
         let profile_names: HashMap<i64, String> = profiles_opt
@@ -795,8 +801,7 @@ impl ArrClient for RadarrClient {
                         None
                     }
                 });
-                let quality_rank =
-                    compute_quality_rank(Some(&quality_name), resolution.as_deref());
+                let quality_rank = compute_quality_rank(Some(&quality_name), resolution.as_deref());
                 let info_url = r.info_url.and_then(|u| {
                     let trimmed = u.trim();
                     (trimmed.starts_with("http://") || trimmed.starts_with("https://"))
@@ -950,10 +955,12 @@ fn map_radarr_movie(
         .quality_profile_id
         .and_then(|id| profile_names.get(&id).cloned());
 
-    let size_on_disk_bytes = m
-        .size_on_disk
-        .filter(|&b| b > 0)
-        .or_else(|| m.movie_file.as_ref().and_then(|mf| mf.size).filter(|&b| b > 0));
+    let size_on_disk_bytes = m.size_on_disk.filter(|&b| b > 0).or_else(|| {
+        m.movie_file
+            .as_ref()
+            .and_then(|mf| mf.size)
+            .filter(|&b| b > 0)
+    });
 
     let quality_name = m.movie_file.as_ref().and_then(|mf| {
         mf.quality
@@ -1123,21 +1130,19 @@ fn compute_home_release_availability(
     };
     let home_release_date = earliest_dt.map(|dt| Offset::UTC.to_datetime(dt).date().to_string());
 
-    let norm_status = status
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| match s.to_ascii_lowercase().as_str() {
+    let norm_status = status.map(str::trim).filter(|s| !s.is_empty()).map(|s| {
+        match s.to_ascii_lowercase().as_str() {
             "released" => "released".to_string(),
             "incinemas" | "in_cinemas" => "inCinemas".to_string(),
             "announced" => "announced".to_string(),
             "tba" => "tba".to_string(),
             other => other.to_string(),
-        });
+        }
+    });
 
-    let has_passed_home_release = digital_dt.is_some_and(|dt| dt <= now)
-        || physical_dt.is_some_and(|dt| dt <= now);
-    let all_known_home_releases_future =
-        earliest_dt.is_some() && !has_passed_home_release;
+    let has_passed_home_release =
+        digital_dt.is_some_and(|dt| dt <= now) || physical_dt.is_some_and(|dt| dt <= now);
+    let all_known_home_releases_future = earliest_dt.is_some() && !has_passed_home_release;
 
     let is_available = if has_passed_home_release {
         true
@@ -1443,7 +1448,9 @@ mod tests {
 
         // Reject invalid profile ID or non-movie payloads
         assert!(patch_radarr_movie_quality_profile(original, 0).is_err());
-        assert!(patch_radarr_movie_quality_profile(serde_json::json!({"title": "No ID"}), 4).is_err());
+        assert!(
+            patch_radarr_movie_quality_profile(serde_json::json!({"title": "No ID"}), 4).is_err()
+        );
     }
 
     #[tokio::test]
@@ -1469,11 +1476,14 @@ mod tests {
         assert_eq!(patched["qualityProfileId"], 4);
         assert_eq!(patched["path"], "/movies/Heat (1995)");
         assert_eq!(patched["tags"], serde_json::json!([3]));
-        assert!(patch_radarr_movie_monitored(serde_json::json!({"title": "No ID"}), false).is_err());
+        assert!(
+            patch_radarr_movie_monitored(serde_json::json!({"title": "No ID"}), false).is_err()
+        );
     }
 
     #[test]
-    fn home_release_availability_filters_unreleased_and_in_cinemas_even_when_radarr_marks_available() {
+    fn home_release_availability_filters_unreleased_and_in_cinemas_even_when_radarr_marks_available()
+     {
         let now: Timestamp = "2026-04-15T12:00:00Z".parse().unwrap();
 
         // Announced / TBA / In Cinemas with no past digital/physical date -> NOT available
@@ -1569,23 +1579,24 @@ mod tests {
         assert!(!parsed_hd.can_auto_downgrade_from_4k);
 
         // Reordered 1080p profile: 2160p sits BELOW (lower index than) allowed 1080p + cutoff
-        let auto_downgrade_hd: RawRadarrQualityProfile = serde_json::from_value(serde_json::json!({
-            "id": 5,
-            "name": "HD-1080p Auto-Downgrade",
-            "upgradeAllowed": true,
-            "cutoff": 30,
-            "items": [
-                {
-                    "allowed": false,
-                    "quality": { "id": 31, "name": "Remux-2160p", "resolution": 2160 }
-                },
-                {
-                    "allowed": true,
-                    "quality": { "id": 30, "name": "Remux-1080p", "resolution": 1080 }
-                }
-            ]
-        }))
-        .unwrap();
+        let auto_downgrade_hd: RawRadarrQualityProfile =
+            serde_json::from_value(serde_json::json!({
+                "id": 5,
+                "name": "HD-1080p Auto-Downgrade",
+                "upgradeAllowed": true,
+                "cutoff": 30,
+                "items": [
+                    {
+                        "allowed": false,
+                        "quality": { "id": 31, "name": "Remux-2160p", "resolution": 2160 }
+                    },
+                    {
+                        "allowed": true,
+                        "quality": { "id": 30, "name": "Remux-1080p", "resolution": 1080 }
+                    }
+                ]
+            }))
+            .unwrap();
         let parsed_auto_hd = summarize_radarr_profile(auto_downgrade_hd);
         assert!(parsed_auto_hd.can_auto_downgrade_from_4k);
 
@@ -1649,7 +1660,9 @@ mod tests {
 
         // MovieFile ID extraction safety
         assert_eq!(
-            extract_radarr_movie_file_id(&serde_json::json!({ "id": 1, "movieFile": { "id": 8842 } })),
+            extract_radarr_movie_file_id(
+                &serde_json::json!({ "id": 1, "movieFile": { "id": 8842 } })
+            ),
             Some(8842)
         );
         assert_eq!(

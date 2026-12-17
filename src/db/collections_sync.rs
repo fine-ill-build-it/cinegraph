@@ -78,7 +78,10 @@ impl Database {
         Ok(out)
     }
 
-    pub fn get_jellyfin_collection_sync(&self, id: i64) -> Result<Option<JellyfinCollectionSyncRow>> {
+    pub fn get_jellyfin_collection_sync(
+        &self,
+        id: i64,
+    ) -> Result<Option<JellyfinCollectionSyncRow>> {
         let conn = self.conn()?;
         conn.query_row(
             "SELECT id, source_kind, source_key, collection_name, jellyfin_collection_id,
@@ -98,7 +101,10 @@ impl Database {
         input: &UpsertJellyfinCollectionSync,
     ) -> Result<JellyfinCollectionSyncRow> {
         let kind = input.source_kind.trim();
-        if !matches!(kind, "saved_view" | "canon" | "following" | "jellyfin_native") {
+        if !matches!(
+            kind,
+            "saved_view" | "canon" | "following" | "jellyfin_native"
+        ) {
             bail!("source_kind must be one of: saved_view, canon, following, jellyfin_native");
         }
         let mode = input.sync_mode.trim();
@@ -255,7 +261,9 @@ fn decode_sync_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<JellyfinCollection
         source_key: r.get(2)?,
         collection_name: r.get(3)?,
         jellyfin_collection_id: r.get(4)?,
-        sync_mode: r.get::<_, Option<String>>(5)?.unwrap_or_else(default_sync_mode),
+        sync_mode: r
+            .get::<_, Option<String>>(5)?
+            .unwrap_or_else(default_sync_mode),
         enabled: r.get::<_, i64>(6)? != 0,
         auto_sync: r.get::<_, i64>(7)? != 0,
         last_synced_at: r.get(8)?,

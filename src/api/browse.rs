@@ -114,9 +114,10 @@ pub async fn list_movies(
 
     let db = state.db.clone();
     let jf_url = cfg.jellyfin.effective_public_url();
-    let response = tokio::task::spawn_blocking(move || db.browse_movies(&filter, jf_url.as_deref()))
-        .await
-        .map_err(|e| ApiError::internal(anyhow::anyhow!("browse task failed: {e}")))??;
+    let response =
+        tokio::task::spawn_blocking(move || db.browse_movies(&filter, jf_url.as_deref()))
+            .await
+            .map_err(|e| ApiError::internal(anyhow::anyhow!("browse task failed: {e}")))??;
 
     Ok(Json(response))
 }
@@ -137,7 +138,9 @@ pub struct CreateSavedViewRequest {
     pub filter: serde_json::Value,
 }
 
-pub async fn list_views(State(state): State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
+pub async fn list_views(
+    State(state): State<AppState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
     let db = state.db.clone();
     let saved = tokio::task::spawn_blocking(move || db.list_saved_views())
         .await
@@ -170,9 +173,7 @@ pub async fn create_view(
         )));
     }
     if !req.filter.is_object() {
-        return Err(ApiError::bad_request(
-            "view filter must be a JSON object",
-        ));
+        return Err(ApiError::bad_request("view filter must be a JSON object"));
     }
     let filter_bytes = serde_json::to_vec(&req.filter)
         .map_err(|e| ApiError::bad_request(format!("invalid filter JSON: {e}")))?;

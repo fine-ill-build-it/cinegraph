@@ -332,8 +332,14 @@ mod tests {
             .is_none()
         );
         assert!(
-            compute_composite_score(&MovieScores::default(), &ScoringWeights::default(), 10_000.0, 500.0, 68.0)
-                .is_none()
+            compute_composite_score(
+                &MovieScores::default(),
+                &ScoringWeights::default(),
+                10_000.0,
+                500.0,
+                68.0
+            )
+            .is_none()
         );
     }
 

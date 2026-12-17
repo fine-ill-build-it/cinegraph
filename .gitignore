@@ -1,5 +1,8 @@
 # Rust build artifacts
 /target/
+/fuzz/target/
+/fuzz/artifacts/
+/fuzz/corpus/
 **/*.rs.bk
 
 # Runtime data & local secrets
@@ -24,8 +27,8 @@ frontend/dist/*
 frontend/.vite/
 
 # Internal workspace docs, agent skills & audit logs (never committed)
-GEMINI.md
-ARCHITECTURE.md
+/GEMINI.md
+/ARCHITECTURE.md
 .agents/
 docs/audits/
 

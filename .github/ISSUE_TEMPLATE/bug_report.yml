@@ -1,0 +1,51 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in CineGraph
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Please do **not** report security vulnerabilities here — use [GitHub Private Vulnerability Reporting](https://github.com/fine-ill-build-it/cinegraph/security/advisories/new).
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps to reproduce the issue.
+      placeholder: |
+        1. Open /library -> Quality & Editions
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: CineGraph version / image tag
+      placeholder: "e.g. v0.1.4 (ghcr.io/fine-ill-build-it/cinegraph:0.1.4)"
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment method
+      options:
+        - Docker Compose / Docker CLI
+        - Kubernetes / k3s
+        - Proxmox LXC / Native Binary
+        - Unraid / TrueNAS Scale
+        - Local dev build
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs (redact any API keys or private hostnames)
+      render: shell

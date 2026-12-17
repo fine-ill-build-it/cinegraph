@@ -200,7 +200,9 @@ fn matches_resolution(res_filter: &str, library: &LibraryInfo) -> bool {
 
 fn matches_audit_flag(flag_filter: &str, flags: &[AuditFlagKind]) -> bool {
     match flag_filter {
-        "any" => flags.iter().any(|f| !matches!(f, AuditFlagKind::AudioOrHdrNote)),
+        "any" => flags
+            .iter()
+            .any(|f| !matches!(f, AuditFlagKind::AudioOrHdrNote)),
         "botched_4k" => flags.contains(&AuditFlagKind::Botched4k),
         "no_official_4k" => flags.contains(&AuditFlagKind::NoOfficial4k),
         "edition_mismatch" => flags.contains(&AuditFlagKind::EditionMismatch),
@@ -494,7 +496,9 @@ fn load_or_build_library_snapshot(
         let (transfer, mut audit_flags, recommended_profile_id, recommended_profile_name) =
             if let Some(guide) = guides.get(&imdb_id) {
                 let flags = evaluate_transfer_flags(guide, &library, mappings, runtime_min);
-                let rec_pid = mappings.profile_for_tier(guide.video_tier).map(String::from);
+                let rec_pid = mappings
+                    .profile_for_tier(guide.video_tier)
+                    .map(String::from);
                 let rec_pname = rec_pid
                     .as_deref()
                     .and_then(|id| profile_names.get(id).cloned());
@@ -523,14 +527,8 @@ fn load_or_build_library_snapshot(
         let sort_title_lower = sort_title.to_ascii_lowercase();
         let original_title_lower = original_title.map(|ot| ot.to_ascii_lowercase());
         let director_lower = director.as_ref().map(|d| d.name.to_ascii_lowercase());
-        let quality_name_lower = library
-            .quality_name
-            .as_deref()
-            .map(str::to_ascii_lowercase);
-        let file_edition_lower = library
-            .file_edition
-            .as_deref()
-            .map(str::to_ascii_lowercase);
+        let quality_name_lower = library.quality_name.as_deref().map(str::to_ascii_lowercase);
+        let file_edition_lower = library.file_edition.as_deref().map(str::to_ascii_lowercase);
         let tags_lower: Vec<String> = library
             .jellyfin_tags
             .iter()
@@ -681,7 +679,9 @@ pub fn query_library_browse(
         .filter(|s| !s.is_empty() && *s != "all")
         .map(|s| {
             let up = s.to_ascii_uppercase();
-            if up.len() == 1 && (up == "#" || up.chars().next().is_some_and(|c| c.is_ascii_uppercase())) {
+            if up.len() == 1
+                && (up == "#" || up.chars().next().is_some_and(|c| c.is_ascii_uppercase()))
+            {
                 up
             } else {
                 String::new()
@@ -727,7 +727,9 @@ pub fn query_library_browse(
                         && !lib.is_downloading
                         && lib.is_available
                 }
-                "upcoming" => lib.in_arr && !lib.has_file && !lib.is_downloading && !lib.is_available,
+                "upcoming" => {
+                    lib.in_arr && !lib.has_file && !lib.is_downloading && !lib.is_available
+                }
                 "downloading" => lib.is_downloading,
                 "unmonitored" => lib.in_arr && !lib.monitored,
                 "below_4k" => lib.has_file && !is_4k_resolution(lib.resolution.as_deref()),
@@ -1017,14 +1019,8 @@ pub async fn browse_library(
     let cfg = state.config();
     let mappings = cfg.transfers.profile_mappings.clone();
     let jf_public = cfg.jellyfin.effective_public_url();
-    let radarr_url = cfg
-        .radarr
-        .is_configured()
-        .then(|| cfg.radarr.url.clone());
-    let scryer_url = cfg
-        .scryer
-        .is_configured()
-        .then(|| cfg.scryer.url.clone());
+    let radarr_url = cfg.radarr.is_configured().then(|| cfg.radarr.url.clone());
+    let scryer_url = cfg.scryer.is_configured().then(|| cfg.scryer.url.clone());
 
     // Resolve Radarr quality profile names via 5-minute TTL cache (zero HTTP per filter click!)
     let profile_names = state.radarr_profile_names().await;
@@ -1057,12 +1053,27 @@ mod tests {
     #[test]
     fn natural_sort_strips_leading_articles_case_insensitively() {
         assert_eq!(natural_sort_title("The Godfather"), "Godfather");
-        assert_eq!(title_letter_bucket(&natural_sort_title("The Godfather")), "G");
+        assert_eq!(
+            title_letter_bucket(&natural_sort_title("The Godfather")),
+            "G"
+        );
         assert_eq!(natural_sort_title("A Clockwork Orange"), "Clockwork Orange");
-        assert_eq!(title_letter_bucket(&natural_sort_title("A Clockwork Orange")), "C");
-        assert_eq!(natural_sort_title("An Anatomy of a Fall"), "Anatomy of a Fall");
-        assert_eq!(title_letter_bucket(&natural_sort_title("2001: A Space Odyssey")), "#");
-        assert_eq!(natural_sort_title("There Will Be Blood"), "There Will Be Blood");
+        assert_eq!(
+            title_letter_bucket(&natural_sort_title("A Clockwork Orange")),
+            "C"
+        );
+        assert_eq!(
+            natural_sort_title("An Anatomy of a Fall"),
+            "Anatomy of a Fall"
+        );
+        assert_eq!(
+            title_letter_bucket(&natural_sort_title("2001: A Space Odyssey")),
+            "#"
+        );
+        assert_eq!(
+            natural_sort_title("There Will Be Blood"),
+            "There Will Be Blood"
+        );
     }
 
     #[test]
@@ -1183,7 +1194,11 @@ mod tests {
             None,
         )
         .unwrap();
-        let ids_desc: Vec<&str> = best_first.items.iter().map(|i| i.imdb_id.as_str()).collect();
+        let ids_desc: Vec<&str> = best_first
+            .items
+            .iter()
+            .map(|i| i.imdb_id.as_str())
+            .collect();
         assert_eq!(ids_desc, vec!["tt0068646", "tt0062622", "tt0133093"]);
 
         // 3. Letter jump 'G' finds "The Godfather", while letter_counts still reports '#', 'G', 'M'

@@ -1,6 +1,22 @@
 # Contributing to CineGraph
 
-Contributions are welcome — from verified Transfer & Edition Guide entries and festival Canon packs to backend performance improvements and frontend polish.
+Contributions are welcome — from verified Transfer & Edition Guide entries and festival Canon packs to backend performance improvements and frontend polish. All participants are expected to uphold our [Code of Conduct](CODE_OF_CONDUCT.md) and review [Project Governance](GOVERNANCE.md).
+
+---
+
+## Developer Certificate of Origin (DCO 1.1)
+
+Every commit submitted to CineGraph **must** include a `Signed-off-by:` trailer certifying your right to contribute under the [Developer Certificate of Origin 1.1](https://developercertificate.org/):
+
+```bash
+git commit -s -m "fix(transfers): correct runtime threshold for extended editions"
+```
+
+By signing off a commit (`Signed-off-by: Your Name <you@example.com>`), you certify that:
+1. The contribution was created in whole or in part by you and you have the right to submit it under the [MIT License](LICENSE); or
+2. The contribution is based upon previous work covered under an appropriate open-source license and you have the right to submit modifications; or
+3. The contribution was provided directly to you by someone who certified (1) or (2); and
+4. You understand and agree that this project and the contribution are public and that a record of the contribution (including all personal information you submit with it, including your sign-off) is maintained indefinitely.
 
 ---
 
@@ -63,19 +79,45 @@ Bundled packs live in `canons/awards.json`, `canons/festivals.json`, and `canons
 ./scripts/dev.sh
 ```
 
-### Verification Before Opening a PR
+### Style, Lint & Verification Gates
 
-Run the full lint and test suite (or `./scripts/lint.sh`):
+Every pull request must pass all automated CI gates (run `./scripts/lint.sh` locally before opening a PR):
 
 ```bash
-cargo clippy --all-targets -- -D warnings
-cargo test
-cd frontend && bun run typecheck && bun run build
-sh -n scripts/*.sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo llvm-cov --locked --summary-only --fail-under-lines 80
+cd frontend && bun run typecheck && bun run build && bun audit --audit-level=high
+sh -n scripts/*.sh && shellcheck -s sh scripts/*.sh
+```
+
+### Automated Test & Coverage Policy
+- **New features** must include deterministic, offline unit or integration tests covering both happy paths and failure/boundary conditions.
+- **Bug fixes** must include a regression test that fails without the fix and passes with it.
+- **Coverage floor:** CI enforces **≥ 80% Rust line coverage** via `cargo-llvm-cov`. Never write tautological tests just to inflate coverage; test real observable behavior.
+
+### Accessibility Requirements (Frontend PRs)
+All UI changes in `frontend/` must meet the following standards across both **Dark** and **Light** themes and mobile (`390px`) viewports:
+- **WCAG AA contrast:** ≥ 4.5:1 for normal text and ≥ 3:1 for large text and UI borders/icons.
+- **Keyboard navigation:** All interactive controls must be reachable via `Tab`, operable with `Enter`/`Space`/`Escape`, and display a visible focus ring (`focus-visible`).
+- **Semantic ARIA:** Use native `<button>`/`<a>`/`<label>` elements, `aria-expanded` on disclosures/accordions, `aria-label` on icon-only buttons, and `role="dialog"` with focus management on modals.
+- **Motion & Status Cues:** Respect `@media (prefers-reduced-motion: reduce)` and never rely on color alone to convey status (pair colors with concise labels or icons).
+
+### Running Fuzz Targets Locally
+CineGraph includes 4 `libfuzzer-sys` harnesses under `fuzz/` (`rss_parser`, `fts_sanitizer`, `imdb_tsv`, `media_tokens`) for untrusted-input parsers. Requires Rust nightly and `cargo-fuzz`:
+
+```bash
+cargo install cargo-fuzz
+cd fuzz
+cargo +nightly fuzz run rss_parser -- -max_total_time=30
+cargo +nightly fuzz run fts_sanitizer -- -max_total_time=30
+cargo +nightly fuzz run imdb_tsv -- -max_total_time=30
+cargo +nightly fuzz run media_tokens -- -max_total_time=30
 ```
 
 ### Engineering Standards
 - **Deterministic Algorithms Only:** Scoring, critic matching, Taste Genome, Tonight Picker, Pull-the-Thread, and Transfer Auditing must remain 100% deterministic math/rules with unit tests.
 - **No Blocking I/O on Async Workers:** Wrap all synchronous SQLite (`rusqlite`) and heavy CPU work in `tokio::task::spawn_blocking`.
 - **Secrets Safety:** Wrap all API keys/tokens in `SecretString`; never log, serialize to API responses, or include secrets in exports.
-- **POSIX Shell Scripts:** Keep helper scripts under `scripts/` pure POSIX `.sh`.
+- **POSIX Shell Scripts:** Keep helper scripts under `scripts/` pure POSIX `.sh` passing `shellcheck -s sh`.

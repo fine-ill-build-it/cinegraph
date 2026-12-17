@@ -71,11 +71,7 @@ impl DerefMut for PooledConnection {
 impl Drop for PooledConnection {
     fn drop(&mut self) {
         if let Some(conn) = self.conn.take() {
-            let mut st = self
-                .inner
-                .state
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
+            let mut st = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             st.active = st.active.saturating_sub(1);
             if st.idle.len() < st.max_conns {
                 st.idle.push(conn);
@@ -197,11 +193,7 @@ impl Database {
     }
 
     pub fn conn(&self) -> Result<PooledConnection> {
-        let mut st = self
-            .inner
-            .state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut st = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
 
         let deadline = Instant::now() + Duration::from_secs(5);
         let conn_opt = loop {
@@ -245,11 +237,7 @@ impl Database {
                     }) {
                         Ok(c) => c,
                         Err(err) => {
-                            let mut st = self
-                                .inner
-                                .state
-                                .lock()
-                                .unwrap_or_else(|e| e.into_inner());
+                            let mut st = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
                             st.active = st.active.saturating_sub(1);
                             self.inner.available.notify_one();
                             return Err(err);
@@ -258,11 +246,7 @@ impl Database {
                 }
                 #[cfg(test)]
                 DbKind::Memory => {
-                    let mut st = self
-                        .inner
-                        .state
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
+                    let mut st = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
                     st.active = st.active.saturating_sub(1);
                     self.inner.available.notify_one();
                     bail!("in-memory database supports only one active connection at a time")

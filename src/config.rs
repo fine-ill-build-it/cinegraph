@@ -381,8 +381,8 @@ pub fn is_forbidden_untangled_host(host: &str) -> bool {
 /// Validates an http/https URL, rejects embedded credentials, and optionally forbids Untangled.
 pub fn validate_http_url(field: &str, raw: &str, forbid_untangled: bool) -> Result<Url> {
     let trimmed = raw.trim();
-    let parsed = Url::parse(trimmed)
-        .with_context(|| format!("{field} must be a valid http/https URL"))?;
+    let parsed =
+        Url::parse(trimmed).with_context(|| format!("{field} must be a valid http/https URL"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
         bail!("{field} must use http:// or https:// scheme");
     }
@@ -466,9 +466,8 @@ impl AppConfig {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        fs::create_dir_all(parent).with_context(|| {
-            format!("failed to create config directory {}", parent.display())
-        })?;
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create config directory {}", parent.display()))?;
 
         let persisted = PersistAppConfig::from(self);
         let serialized =
@@ -493,7 +492,9 @@ impl AppConfig {
                     .write(true)
                     .mode(0o600)
                     .open(&tmp_path)
-                    .with_context(|| format!("failed to open temp config {}", tmp_path.display()))?;
+                    .with_context(|| {
+                        format!("failed to open temp config {}", tmp_path.display())
+                    })?;
                 file.write_all(full_body.as_bytes())?;
                 file.sync_all()?;
             }
@@ -504,7 +505,9 @@ impl AppConfig {
                     .create_new(true)
                     .write(true)
                     .open(&tmp_path)
-                    .with_context(|| format!("failed to open temp config {}", tmp_path.display()))?;
+                    .with_context(|| {
+                        format!("failed to open temp config {}", tmp_path.display())
+                    })?;
                 file.write_all(full_body.as_bytes())?;
                 file.sync_all()?;
             }

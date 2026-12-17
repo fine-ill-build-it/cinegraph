@@ -79,16 +79,27 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          components: clippy
+          components: clippy, rustfmt, llvm-tools-preview
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Format check (rustfmt)
+        run: cargo fmt --all -- --check
 
       - name: Clippy lint (-D warnings)
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Unit & integration tests
         run: cargo test --locked
+
+      - name: Enforce >= 80% Rust line coverage (cargo-llvm-cov)
+        run: cargo llvm-cov --locked --summary-only --fail-under-lines 80
 
       - name: Verify POSIX shell scripts (syntax + ShellCheck)
         run: |

@@ -48,11 +48,10 @@ pub async fn list_incomplete_franchises(
 ) -> Result<Json<Arc<Vec<IncompleteFranchise>>>, ApiError> {
     let db = state.db.clone();
     let jf_url = state.config().jellyfin.effective_public_url();
-    let items = tokio::task::spawn_blocking(move || {
-        find_incomplete_franchises_arc(&db, jf_url.as_deref())
-    })
-    .await
-    .map_err(|e| ApiError::internal(anyhow::anyhow!("franchises task failed: {e}")))??;
+    let items =
+        tokio::task::spawn_blocking(move || find_incomplete_franchises_arc(&db, jf_url.as_deref()))
+            .await
+            .map_err(|e| ApiError::internal(anyhow::anyhow!("franchises task failed: {e}")))??;
     Ok(Json(items))
 }
 
@@ -231,9 +230,7 @@ fn find_incomplete_franchises_arc(
             .then_with(|| a.name.cmp(&b.name))
     });
 
-    let cached = db
-        .cache()
-        .set_incomplete_franchises(cache_key, incomplete);
+    let cached = db.cache().set_incomplete_franchises(cache_key, incomplete);
     Ok(cached)
 }
 

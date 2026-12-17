@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::types::Value as SqlValue;
 use rusqlite::params_from_iter;
+use rusqlite::types::Value as SqlValue;
 use serde::{Deserialize, Serialize};
 
 use crate::db::Database;
@@ -330,7 +330,8 @@ pub fn pick_tonight_movies(
         for i in 0..total_candidates {
             let idx = (start + i) % total_candidates;
             let (ref pick, ref dirs) = scored_picks[idx];
-            let shares_director = !dirs.is_empty() && dirs.iter().any(|d| used_directors.contains(d));
+            let shares_director =
+                !dirs.is_empty() && dirs.iter().any(|d| used_directors.contains(d));
             if shares_director {
                 if fallback.len() < take_n {
                     fallback.push(pick.clone());
@@ -403,7 +404,14 @@ fn score_tone(
             }
             if has_any(
                 keywords,
-                &["noir", "paranoia", "revenge", "conspiracy", "bleak", "dystopia"],
+                &[
+                    "noir",
+                    "paranoia",
+                    "revenge",
+                    "conspiracy",
+                    "bleak",
+                    "dystopia",
+                ],
             ) || has_any(&t_lower, &["tense", "dark", "bleak", "noir"])
             {
                 s += 0.6;
@@ -412,21 +420,37 @@ fn score_tone(
         }
         TonightTone::HypnoticVibes => {
             let mut s = 0.0;
-            if has_any(&g_lower, &["sci-fi", "drama", "fantasy", "music", "mystery"]) {
+            if has_any(
+                &g_lower,
+                &["sci-fi", "drama", "fantasy", "music", "mystery"],
+            ) {
                 s += 0.5;
             }
             if has_any(
                 keywords,
-                &["cyberpunk", "dream", "neon", "surreal", "atmospheric", "meditative", "synth"],
-            ) || has_any(&t_lower, &["vibes", "atmospheric", "hypnotic", "cyberpunk", "chill"])
-            {
+                &[
+                    "cyberpunk",
+                    "dream",
+                    "neon",
+                    "surreal",
+                    "atmospheric",
+                    "meditative",
+                    "synth",
+                ],
+            ) || has_any(
+                &t_lower,
+                &["vibes", "atmospheric", "hypnotic", "cyberpunk", "chill"],
+            ) {
                 s += 0.8;
             }
             (s, (s > 0.0).then(|| "Tone: Hypnotic / Vibes".to_string()))
         }
         TonightTone::KineticFun => {
             let mut s = 0.0;
-            if has_any(&g_lower, &["action", "adventure", "comedy", "animation", "sport"]) {
+            if has_any(
+                &g_lower,
+                &["action", "adventure", "comedy", "animation", "sport"],
+            ) {
                 s += 0.6;
             }
             if has_any(
@@ -624,9 +648,24 @@ mod tests {
         )
         .unwrap();
 
-        let ozu = PersonInput { tmdb_person_id: 10, imdb_nconst: None, name: "Yasujiro Ozu".into(), profile_path: None };
-        let kuro = PersonInput { tmdb_person_id: 20, imdb_nconst: None, name: "Akira Kurosawa".into(), profile_path: None };
-        let mizo = PersonInput { tmdb_person_id: 30, imdb_nconst: None, name: "Kenji Mizoguchi".into(), profile_path: None };
+        let ozu = PersonInput {
+            tmdb_person_id: 10,
+            imdb_nconst: None,
+            name: "Yasujiro Ozu".into(),
+            profile_path: None,
+        };
+        let kuro = PersonInput {
+            tmdb_person_id: 20,
+            imdb_nconst: None,
+            name: "Akira Kurosawa".into(),
+            profile_path: None,
+        };
+        let mizo = PersonInput {
+            tmdb_person_id: 30,
+            imdb_nconst: None,
+            name: "Kenji Mizoguchi".into(),
+            profile_path: None,
+        };
 
         for (id, tmdb_id, rt, dir) in [
             ("tt2000001", 201, 108, &ozu),
@@ -683,7 +722,11 @@ mod tests {
 
         assert_eq!(res.picks.len(), 3);
         // 125-min film must never appear under <= 120m
-        assert!(res.picks.iter().all(|p| p.runtime_min.unwrap_or(999) <= 120));
+        assert!(
+            res.picks
+                .iter()
+                .all(|p| p.runtime_min.unwrap_or(999) <= 120)
+        );
         assert!(!res.picks.iter().any(|p| p.imdb_id == "tt2000003"));
         // At most one Ozu film in the 3-card hand
         let ozu_count = res
@@ -691,6 +734,9 @@ mod tests {
             .iter()
             .filter(|p| p.imdb_id == "tt2000001" || p.imdb_id == "tt2000002")
             .count();
-        assert_eq!(ozu_count, 1, "should deal at most 1 film per director per hand");
+        assert_eq!(
+            ozu_count, 1,
+            "should deal at most 1 film per director per hand"
+        );
     }
 }

@@ -79,7 +79,11 @@ pub fn normalize_grade_to_0_100(raw: &str) -> Option<f64> {
     // Star unicode ratings e.g. 4 stars + half
     if trimmed.contains('\u{2605}') {
         let full = trimmed.chars().filter(|&c| c == '\u{2605}').count() as f64;
-        let half = if trimmed.contains('\u{00BD}') { 0.5 } else { 0.0 };
+        let half = if trimmed.contains('\u{00BD}') {
+            0.5
+        } else {
+            0.0
+        };
         let stars = full + half;
         let total_star_chars = trimmed
             .chars()
@@ -205,10 +209,7 @@ fn strip_yaml_comment(raw: &str) -> &str {
         match b {
             b'\'' if !in_double => in_single = !in_single,
             b'"' if !in_single => in_double = !in_double,
-            b'#' if !in_single
-                && !in_double
-                && (i == 0 || bytes[i - 1].is_ascii_whitespace()) =>
-            {
+            b'#' if !in_single && !in_double && (i == 0 || bytes[i - 1].is_ascii_whitespace()) => {
                 return &raw[..i];
             }
             _ => {}
@@ -237,11 +238,7 @@ fn parse_simple_yaml_corpus(text: &str) -> Result<CriticCorpusPayload> {
         if map.is_empty() {
             return;
         }
-        let get = |k: &str| {
-            map.iter()
-                .find(|(key, _)| key == k)
-                .map(|(_, v)| v.clone())
-        };
+        let get = |k: &str| map.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
         match sec {
             Section::Critics => {
                 if let (Some(critic_id), Some(name)) = (get("critic_id"), get("name")) {
@@ -407,7 +404,9 @@ pub(crate) async fn fetch_public_text_bounded(
     if host.trim_matches(['[', ']']).parse::<IpAddr>().is_err() {
         builder = builder.resolve_to_addrs(host, &pinned_addrs);
     }
-    let pinned_client = builder.build().context("failed to build pinned public HTTP client")?;
+    let pinned_client = builder
+        .build()
+        .context("failed to build pinned public HTTP client")?;
 
     let resp = pinned_client
         .get(validated_url.clone())
@@ -493,7 +492,8 @@ pub async fn import_rss_critic_feed(
     critic_clean.feed_url = Some(validated_url.to_string());
 
     tokio::task::spawn_blocking(move || {
-        let reviews = resolve_rss_items_to_reviews(&db_save, &critic_clean.critic_id, parsed_items)?;
+        let reviews =
+            resolve_rss_items_to_reviews(&db_save, &critic_clean.critic_id, parsed_items)?;
         db_save.import_critic_corpus(&[critic_clean], &reviews)
     })
     .await
@@ -722,18 +722,21 @@ pub async fn import_user_letterboxd_ratings(db: &Database, raw_username: &str) -
     .context("letterboxd user import panicked")?
 }
 
-struct RssItem {
-    title: String,
-    link: Option<String>,
-    pub_date: Option<String>,
-    film_title: Option<String>,
-    film_year: Option<i32>,
-    member_rating: Option<f64>,
-    tmdb_id: Option<i64>,
+/// Parsed RSS/Atom feed item with optional Letterboxd XML namespace fields.
+#[derive(Debug, Clone)]
+pub struct RssItem {
+    pub title: String,
+    pub link: Option<String>,
+    pub pub_date: Option<String>,
+    pub film_title: Option<String>,
+    pub film_year: Option<i32>,
+    pub member_rating: Option<f64>,
+    pub tmdb_id: Option<i64>,
 }
 
 impl RssItem {
-    fn extract_scored_film(&self) -> Option<(String, Option<i32>, String, f64)> {
+    /// Extracts `(film_title, film_year, raw_grade, normalized_0_100)` from Letterboxd XML tags or RSS title.
+    pub fn extract_scored_film(&self) -> Option<(String, Option<i32>, String, f64)> {
         // First-class Letterboxd XML namespace extraction
         if let (Some(ft), Some(rating)) = (&self.film_title, self.member_rating)
             && rating.is_finite()
@@ -761,7 +764,8 @@ fn unescape_xml_entities(input: &str) -> String {
         .replace("&gt;", ">")
 }
 
-fn parse_rss_items(xml: &str) -> Vec<RssItem> {
+/// Parses `<item>` and `<entry>` elements from an untrusted RSS/Atom XML feed.
+pub fn parse_rss_items(xml: &str) -> Vec<RssItem> {
     let mut items = Vec::new();
     let mut rest = xml;
 
@@ -790,8 +794,7 @@ fn parse_rss_items(xml: &str) -> Vec<RssItem> {
                 member_rating: extract_xml_tag(block, "letterboxd:memberRating")
                     .and_then(|s| s.parse::<f64>().ok())
                     .filter(|v| v.is_finite()),
-                tmdb_id: extract_xml_tag(block, "tmdb:movieId")
-                    .and_then(|s| s.parse::<i64>().ok()),
+                tmdb_id: extract_xml_tag(block, "tmdb:movieId").and_then(|s| s.parse::<i64>().ok()),
             });
         }
         rest = &after_start[end + end_tag.len()..];
@@ -830,7 +833,7 @@ fn extract_xml_tag(block: &str, tag: &str) -> Option<String> {
 }
 
 /// Parses RSS titles like `"Dune (2021) - 4/4"` or `"Blade Runner 2049 (2017) - 3.5/4"`.
-fn extract_review_from_rss_title(raw: &str) -> Option<(String, Option<i32>, String, f64)> {
+pub fn extract_review_from_rss_title(raw: &str) -> Option<(String, Option<i32>, String, f64)> {
     let (left, right) = raw
         .rsplit_once(" - ")
         .or_else(|| raw.rsplit_once(" \u{2014} "))?;
@@ -859,7 +862,10 @@ mod tests {
         assert_eq!(normalize_grade_to_0_100("B+"), Some(85.0));
         assert_eq!(normalize_grade_to_0_100("3.5/4"), Some(87.5));
         assert_eq!(normalize_grade_to_0_100("82%"), Some(82.0));
-        assert_eq!(normalize_grade_to_0_100("\u{2605}\u{2605}\u{2605}\u{00BD}"), Some(87.5));
+        assert_eq!(
+            normalize_grade_to_0_100("\u{2605}\u{2605}\u{2605}\u{00BD}"),
+            Some(87.5)
+        );
         assert_eq!(normalize_grade_to_0_100("NaN"), None);
         assert_eq!(normalize_grade_to_0_100("NaN%"), None);
         assert_eq!(normalize_grade_to_0_100("NaN/5"), None);
@@ -901,10 +907,26 @@ reviews:
     #[tokio::test]
     async fn validate_public_rss_url_blocks_ssrf_and_untangled() {
         assert!(validate_public_rss_url("file:///etc/passwd").await.is_err());
-        assert!(validate_public_rss_url("http://127.0.0.1:7424/api/v1/status").await.is_err());
-        assert!(validate_public_rss_url("http://169.254.169.254/latest/meta-data/").await.is_err());
-        assert!(validate_public_rss_url("http://10.0.0.5/feed.xml").await.is_err());
-        assert!(validate_public_rss_url("https://movies.slidebean.com/rss").await.is_err());
+        assert!(
+            validate_public_rss_url("http://127.0.0.1:7424/api/v1/status")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_rss_url("http://169.254.169.254/latest/meta-data/")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_rss_url("http://10.0.0.5/feed.xml")
+                .await
+                .is_err()
+        );
+        assert!(
+            validate_public_rss_url("https://movies.slidebean.com/rss")
+                .await
+                .is_err()
+        );
     }
 
     #[test]
@@ -939,7 +961,10 @@ reviews:
         assert_eq!(score, 90.0);
 
         let registry = load_builtin_critics_registry();
-        assert!(registry.len() >= 25, "expected at least 25 verified critics");
+        assert!(
+            registry.len() >= 25,
+            "expected at least 25 verified critics"
+        );
         for c in &registry {
             assert!(c.feed_url.starts_with("https://"));
             assert!(!c.critic_id.is_empty() && !c.name.is_empty());
